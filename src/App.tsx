@@ -239,7 +239,14 @@ const AppContent: React.FC = () => {
             const val = localStorage.getItem(key);
             if (val) {
                 const parsed = JSON.parse(val);
-                if (parsed && typeof parsed === 'object') return parsed;
+                if (parsed && typeof parsed === 'object') {
+                    const sanitized: Record<string, 'true' | 'false'> = {};
+                    Object.entries(parsed).forEach(([pid, v]) => {
+                        if (v === 'true' || v === 'useful') sanitized[String(pid)] = 'true';
+                        else if (v === 'false' || v === 'fake') sanitized[String(pid)] = 'false';
+                    });
+                    return sanitized;
+                }
             }
             return {};
         } catch { return {}; }
@@ -260,8 +267,9 @@ const AppContent: React.FC = () => {
         return DEFAULT_FALLBACK_POSTS;
     });
 
-    // 🛡️ MIRA GOLD: Ref para deduplicação soberana de carregamento inicial/sessão
+    // 🛡️ MIRA GOLD: Ref para deduplicação soberana de carregamento inicial/sessão (rastreia userId + estado real do JWT)
     const lastLoadedSessionUserIdRef = React.useRef<string | null | undefined>(undefined);
+    const inFlightSavesRef = React.useRef<Set<string>>(new Set());
 
     // REFS for Pull-to-Refresh
     const touchStartY = React.useRef(0);
@@ -415,16 +423,22 @@ const AppContent: React.FC = () => {
     const fetchSavedPosts = async (userId: string): Promise<Set<string>> => {
         try {
             console.log("💎 [MIRA] Sincronizando Posts Guardados...");
-            const localSaved = loadSavedPostsList();
-
             const { data, error } = await supabase.from('saved_posts').select('post_id').eq('user_id', userId);
-            if (!error && data) {
-                data.forEach(d => localSaved.add(String(d.post_id)));
+            if (!error && Array.isArray(data)) {
+                const canonicalSaved = new Set<string>(data.map(d => String(d.post_id)));
+                const pendingSaves = syncService.getPendingActions().filter(a => a.action === 'save');
+                pendingSaves.forEach(a => {
+                    const pid = String(a.payload?.postId || '');
+                    if (!pid) return;
+                    if (a.payload?.isRemoving) canonicalSaved.delete(pid);
+                    else canonicalSaved.add(pid);
+                });
+                setSavedPostsIds(canonicalSaved);
+                localStorage.setItem(`mira_saved_posts_${userId}`, JSON.stringify([...canonicalSaved]));
+                persistence.set('saved_posts', [...canonicalSaved]);
+                return canonicalSaved;
             }
-            setSavedPostsIds(localSaved); 
-            localStorage.setItem(`mira_saved_posts_${userId}`, JSON.stringify([...localSaved]));
-            persistence.set('saved_posts', [...localSaved]);
-            return localSaved;
+            return loadSavedPostsList();
         } catch (e) { 
             console.error('MIRA: Saved posts catch error:', e); 
             return loadSavedPostsList();
@@ -435,158 +449,218 @@ const AppContent: React.FC = () => {
         if (!userId) {
             return { 
                 likes: loadSavedLikes(), 
+                saved: loadSavedPostsList(),
                 comments: loadSavedCommentLikes(), 
-                votes: loadSavedVotes() 
+                votes: loadSavedVotes(),
+                authoritative: false
             };
         }
         try {
-            // 🛡️ REQUISITO DE SEGURANÇA E AUTENTICAÇÃO:
-            // Obter a sessão ativa para garantir que o cliente Supabase tem o JWT anexado antes de consultar tabelas com RLS.
-            const sessionRes = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
-            const sessionUserId = sessionRes.data.session?.user?.id;
+            const pendingActions = syncService.getPendingActions();
 
-            // Se a sessão do cliente ainda não estiver resolvida ou pertencer a outro utilizador,
-            // NÃO executar a consulta desautenticada (que retornaria [] devido ao RLS)
-            // e NÃO sobrescrever o cache do localStorage com []. Preservar o estado hidratado inicial.
-            if (!sessionUserId || sessionUserId !== userId) {
-                return { 
-                    likes: loadSavedLikes(), 
-                    comments: loadSavedCommentLikes(), 
-                    votes: loadSavedVotes() 
+            // 🛡️ VIA 1 (SOBERANA — IMUNE A RLS DO CLIENTE): Gateway /api/community get_my_interactions
+            const gatewayInteractions = await communityService.fetchMyInteractions(userId);
+            if (gatewayInteractions) {
+                const canonicalLikeSet = new Set<string>(gatewayInteractions.likedPostIds);
+                const canonicalSavedSet = new Set<string>(gatewayInteractions.savedPostIds);
+                const canonicalCommentLikeSet = new Set<string>(gatewayInteractions.likedCommentIds);
+                const canonicalVoteMap: Record<string, 'true' | 'false'> = { ...gatewayInteractions.userVotes };
+
+                pendingActions.filter(a => a.action === 'like').forEach(a => {
+                    canonicalLikeSet.add(String(a.payload.postId));
+                });
+                pendingActions.filter(a => a.action === 'vote').forEach(a => {
+                    canonicalVoteMap[String(a.payload.postId)] = (a.payload.voteType === 'true' || a.payload.voteType === 'useful') ? 'true' : 'false';
+                });
+                pendingActions.filter(a => a.action === 'save').forEach(a => {
+                    const pid = String(a.payload?.postId || '');
+                    if (!pid) return;
+                    if (a.payload?.isRemoving) canonicalSavedSet.delete(pid);
+                    else canonicalSavedSet.add(pid);
+                });
+
+                setLikedPostsIds(canonicalLikeSet);
+                localStorage.setItem('mira_liked_posts', JSON.stringify([...canonicalLikeSet]));
+                localStorage.setItem(`mira_liked_posts_${userId}`, JSON.stringify([...canonicalLikeSet]));
+
+                setSavedPostsIds(canonicalSavedSet);
+                localStorage.setItem('mira_saved_posts', JSON.stringify([...canonicalSavedSet]));
+                localStorage.setItem(`mira_saved_posts_${userId}`, JSON.stringify([...canonicalSavedSet]));
+                persistence.set('saved_posts', [...canonicalSavedSet]);
+
+                setLikedCommentsIds(canonicalCommentLikeSet);
+                localStorage.setItem('mira_liked_comments', JSON.stringify([...canonicalCommentLikeSet]));
+                localStorage.setItem(`mira_liked_comments_${userId}`, JSON.stringify([...canonicalCommentLikeSet]));
+
+                setUserVotes(canonicalVoteMap);
+                localStorage.setItem('mira_user_votes', JSON.stringify(canonicalVoteMap));
+                localStorage.setItem(`mira_user_votes_${userId}`, JSON.stringify(canonicalVoteMap));
+
+                return {
+                    likes: canonicalLikeSet,
+                    saved: canonicalSavedSet,
+                    comments: canonicalCommentLikeSet,
+                    votes: canonicalVoteMap,
+                    authoritative: true
                 };
             }
 
-            // 🛡️ RECONCILIAÇÃO CANÓNICA SOBERANA (Sessão Confirmada):
+            // 🛡️ VIA 2 (FALLBACK): Consulta direta ao PostgREST apenas quando JWT ativo coincide com userId
+            const sessionRes = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+            const sessionUserId = sessionRes.data.session?.user?.id;
+
+            if (!sessionUserId || sessionUserId !== userId) {
+                return { 
+                    likes: loadSavedLikes(), 
+                    saved: loadSavedPostsList(),
+                    comments: loadSavedCommentLikes(), 
+                    votes: loadSavedVotes(),
+                    authoritative: false
+                };
+            }
+
             const canonicalLikeSet = new Set<string>();
             const canonicalCommentLikeSet = new Set<string>();
             const canonicalVoteMap: Record<string, 'true' | 'false'> = {};
 
-            const pendingActions = syncService.getPendingActions();
-            
-            // 1. Fetch Likes from DB (com JWT ativo do utilizador autenticado)
-            const { data: likes, error: likesErr } = await supabase
-                .from('post_votes')
-                .select('post_id')
-                .eq('user_id', userId)
-                .eq('vote_type', 'like');
-                
-            if (!likesErr && likes) {
-                likes.forEach(l => canonicalLikeSet.add(String(l.post_id)));
-            } else if (likesErr) {
-                console.warn("⚠️ [MIRA] Aviso ao consultar post_votes:", likesErr.message);
+            const [likesRes, cLikesRes, votesRes, savedSet] = await Promise.all([
+                supabase.from('post_votes').select('post_id').eq('user_id', userId).eq('vote_type', 'like'),
+                supabase.from('comment_likes').select('comment_id').eq('user_id', userId),
+                supabase.from('post_votes').select('post_id, vote_type').eq('user_id', userId).in('vote_type', ['true', 'fake', 'useful']),
+                fetchSavedPosts(userId)
+            ]);
+
+            if (likesRes.error) {
+                console.warn("⚠️ [MIRA] Aviso ao consultar post_votes:", likesRes.error.message);
                 return { 
                     likes: loadSavedLikes(), 
+                    saved: savedSet,
                     comments: loadSavedCommentLikes(), 
-                    votes: loadSavedVotes() 
+                    votes: loadSavedVotes(),
+                    authoritative: false
                 };
             }
-            
-            // 2. Apply pending in-flight likes
+
+            (likesRes.data || []).forEach(l => canonicalLikeSet.add(String(l.post_id)));
             pendingActions.filter(a => a.action === 'like').forEach(a => {
                 canonicalLikeSet.add(String(a.payload.postId));
             });
-            
+
             setLikedPostsIds(canonicalLikeSet);
             localStorage.setItem('mira_liked_posts', JSON.stringify([...canonicalLikeSet]));
             localStorage.setItem(`mira_liked_posts_${userId}`, JSON.stringify([...canonicalLikeSet]));
 
-            // 3. Fetch Comment Likes from DB
-            const { data: cLikes, error: cLikesErr } = await supabase
-                .from('comment_likes')
-                .select('comment_id')
-                .eq('user_id', userId);
-
-            if (!cLikesErr && cLikes) {
-                cLikes.forEach(cl => canonicalCommentLikeSet.add(String(cl.comment_id)));
-            } else if (cLikesErr) {
-                console.warn("⚠️ [MIRA] Aviso ao consultar comment_likes:", cLikesErr.message);
+            if (!cLikesRes.error && cLikesRes.data) {
+                cLikesRes.data.forEach(cl => canonicalCommentLikeSet.add(String(cl.comment_id)));
+                setLikedCommentsIds(canonicalCommentLikeSet);
+                localStorage.setItem('mira_liked_comments', JSON.stringify([...canonicalCommentLikeSet]));
+                localStorage.setItem(`mira_liked_comments_${userId}`, JSON.stringify([...canonicalCommentLikeSet]));
             }
 
-            setLikedCommentsIds(canonicalCommentLikeSet);
-            localStorage.setItem('mira_liked_comments', JSON.stringify([...canonicalCommentLikeSet]));
-            localStorage.setItem(`mira_liked_comments_${userId}`, JSON.stringify([...canonicalCommentLikeSet]));
-
-            // 4. Fetch Votes (Suporte canónico a 'true', 'fake' e legacy 'useful')
-            const { data: votes, error: votesErr } = await supabase
-                .from('post_votes')
-                .select('post_id, vote_type')
-                .eq('user_id', userId)
-                .in('vote_type', ['true', 'fake', 'useful']);
-
-            if (!votesErr && votes) {
-                votes.forEach(v => {
+            if (!votesRes.error && votesRes.data) {
+                votesRes.data.forEach(v => {
                     canonicalVoteMap[String(v.post_id)] = (v.vote_type === 'true' || v.vote_type === 'useful') ? 'true' : 'false';
                 });
-            } else if (votesErr) {
-                console.warn("⚠️ [MIRA] Aviso ao consultar votes:", votesErr.message);
+                pendingActions.filter(a => a.action === 'vote').forEach(a => {
+                    canonicalVoteMap[String(a.payload.postId)] = (a.payload.voteType === 'true' || a.payload.voteType === 'useful') ? 'true' : 'false';
+                });
+                setUserVotes(canonicalVoteMap);
+                localStorage.setItem('mira_user_votes', JSON.stringify(canonicalVoteMap));
+                localStorage.setItem(`mira_user_votes_${userId}`, JSON.stringify(canonicalVoteMap));
             }
-            
-            // 5. Apply pending in-flight votes
-            pendingActions.filter(a => a.action === 'vote').forEach(a => {
-                canonicalVoteMap[String(a.payload.postId)] = (a.payload.voteType === 'true' || a.payload.voteType === 'useful') ? 'true' : 'false';
-            });
-
-            setUserVotes(canonicalVoteMap);
-            localStorage.setItem('mira_user_votes', JSON.stringify(canonicalVoteMap));
-            localStorage.setItem(`mira_user_votes_${userId}`, JSON.stringify(canonicalVoteMap));
 
             return {
                 likes: canonicalLikeSet,
-                comments: canonicalCommentLikeSet,
-                votes: canonicalVoteMap
+                saved: savedSet,
+                comments: !cLikesRes.error ? canonicalCommentLikeSet : loadSavedCommentLikes(),
+                votes: !votesRes.error ? canonicalVoteMap : loadSavedVotes(),
+                authoritative: true
             };
         } catch (e) {
             console.error("MIRA: Error fetching interactions:", e);
             return { 
                 likes: loadSavedLikes(), 
+                saved: loadSavedPostsList(),
                 comments: loadSavedCommentLikes(), 
-                votes: loadSavedVotes() 
+                votes: loadSavedVotes(),
+                authoritative: false
             };
         }
     };
 
     // 🛡️ CARREGAMENTO CANÓNICO SOBERANO DO FEED E INTERAÇÕES
-    // Dispara APENAS após a sessão inicial ser resolvida por supabase.auth.getSession() (isInitializing === false)
+    // Dispara após a sessão inicial ser resolvida (isInitializing === false) e re-sincroniza se o JWT Supabase ativar depois
     useEffect(() => {
         if (isInitializing) return;
 
         const currentAuthId = user?.id || null;
+        const sessionLoadKey = `${currentAuthId || 'anon'}:${hasSupabaseSession ? 'session' : 'cached'}`;
 
-        // Evitar chamadas concorrentes duplicadas durante arranque e INITIAL_SESSION
-        if (lastLoadedSessionUserIdRef.current === currentAuthId) return;
-        lastLoadedSessionUserIdRef.current = currentAuthId;
+        // Evitar chamadas concorrentes duplicadas para o mesmo estado de sessão
+        if (lastLoadedSessionUserIdRef.current === sessionLoadKey) return;
+        lastLoadedSessionUserIdRef.current = sessionLoadKey;
 
         if (currentAuthId) {
-            // 🛡️ SESSÃO AUTENTICADA:
+            // 🛡️ SESSÃO AUTENTICADA: Buscar interações soberanas + feed e reconciliar tudo numa única fonte de verdade
             Promise.all([
-                fetchSavedPosts(currentAuthId),
-                fetchUserInteractions(currentAuthId)
-            ]).then(() => {
-                import('./services/communityService').then(({ communityService }) => {
-                    communityService.fetchPosts(currentAuthId).then(fetchedPosts => {
-                        if (fetchedPosts && fetchedPosts.length > 0) {
-                            setMasterPosts(prev => {
-                                const prevMap = new Map(prev.map(p => [p.id, p]));
-                                const merged = fetchedPosts.map(remotePost => {
-                                    const localPost = prevMap.get(remotePost.id);
-                                    if (!localPost) return remotePost;
-                                    const remoteCommentIds = new Set((remotePost.comments || []).map(c => c.id));
-                                    const extraLocalComments = (localPost.comments || []).filter(c => !remoteCommentIds.has(c.id));
-                                    return {
-                                        ...remotePost,
-                                        comments: [...(remotePost.comments || []), ...extraLocalComments]
-                                    };
-                                });
-                                prev.forEach(p => {
-                                    if (!merged.some(m => m.id === p.id) && String(p.id).startsWith('local-')) {
-                                        merged.unshift(p);
-                                    }
-                                });
-                                return merged;
-                            });
-                        }
+                fetchUserInteractions(currentAuthId),
+                communityService.fetchPosts(currentAuthId)
+            ]).then(([interactions, fetchedPosts]) => {
+                if (fetchedPosts && fetchedPosts.length > 0) {
+                    const effectiveLikes = new Set<string>(interactions.likes);
+                    const effectiveSaved = new Set<string>(interactions.saved);
+                    const effectiveVotes: Record<string, 'true' | 'false'> = { ...interactions.votes };
+
+                    // Se a chamada de interações não foi autoritativa (ex.: fallback offline), absorver flags vindos do RPC
+                    if (!interactions.authoritative) {
+                        let likesChanged = false;
+                        let savedChanged = false;
+                        let votesChanged = false;
+
+                        fetchedPosts.forEach(rp => {
+                            if (rp.isLikedByUser && !effectiveLikes.has(rp.id)) {
+                                effectiveLikes.add(rp.id);
+                                likesChanged = true;
+                            }
+                            if (rp.isSaved && !effectiveSaved.has(rp.id)) {
+                                effectiveSaved.add(rp.id);
+                                savedChanged = true;
+                            }
+                            if (rp.userVote && !effectiveVotes[rp.id]) {
+                                effectiveVotes[rp.id] = rp.userVote;
+                                votesChanged = true;
+                            }
+                        });
+
+                        if (likesChanged) setLikedPostsIds(new Set(effectiveLikes));
+                        if (savedChanged) setSavedPostsIds(new Set(effectiveSaved));
+                        if (votesChanged) setUserVotes({ ...effectiveVotes });
+                    }
+
+                    setMasterPosts(prev => {
+                        const prevMap = new Map(prev.map(p => [p.id, p]));
+                        const merged: Post[] = fetchedPosts.map(remotePost => {
+                            const localPost = prevMap.get(remotePost.id);
+                            const remoteCommentIds = new Set((remotePost.comments || []).map(c => c.id));
+                            const extraLocalComments = localPost
+                                ? (localPost.comments || []).filter(c => !remoteCommentIds.has(c.id))
+                                : [];
+                            return {
+                                ...remotePost,
+                                isLikedByUser: effectiveLikes.has(remotePost.id),
+                                isSaved: effectiveSaved.has(remotePost.id),
+                                userVote: effectiveVotes[remotePost.id],
+                                comments: [...(remotePost.comments || []), ...extraLocalComments]
+                            };
+                        });
+                        prev.forEach(p => {
+                            if (!merged.some(m => m.id === p.id) && String(p.id).startsWith('local-')) {
+                                merged.unshift(p);
+                            }
+                        });
+                        return merged;
                     });
-                });
+                }
             });
 
         } else {
@@ -597,33 +671,31 @@ const AppContent: React.FC = () => {
             setUserVotes({});
             setSavedPostsIds(new Set());
 
-            import('./services/communityService').then(({ communityService }) => {
-                communityService.fetchPosts(undefined).then(fetchedPosts => {
-                    if (fetchedPosts && fetchedPosts.length > 0) {
-                        setMasterPosts(prev => {
-                            const prevMap = new Map(prev.map(p => [p.id, p]));
-                            const merged = fetchedPosts.map(remotePost => {
-                                const localPost = prevMap.get(remotePost.id);
-                                if (!localPost) return remotePost;
-                                const remoteCommentIds = new Set((remotePost.comments || []).map(c => c.id));
-                                const extraLocalComments = (localPost.comments || []).filter(c => !remoteCommentIds.has(c.id));
-                                return {
-                                    ...remotePost,
-                                    comments: [...(remotePost.comments || []), ...extraLocalComments]
-                                };
-                            });
-                            prev.forEach(p => {
-                                if (!merged.some(m => m.id === p.id) && String(p.id).startsWith('local-')) {
-                                    merged.unshift(p);
-                                }
-                            });
-                            return merged;
+            communityService.fetchPosts(undefined).then(fetchedPosts => {
+                if (fetchedPosts && fetchedPosts.length > 0) {
+                    setMasterPosts(prev => {
+                        const prevMap = new Map(prev.map(p => [p.id, p]));
+                        const merged: Post[] = fetchedPosts.map(remotePost => {
+                            const localPost = prevMap.get(remotePost.id);
+                            if (!localPost) return remotePost;
+                            const remoteCommentIds = new Set((remotePost.comments || []).map(c => c.id));
+                            const extraLocalComments = (localPost.comments || []).filter(c => !remoteCommentIds.has(c.id));
+                            return {
+                                ...remotePost,
+                                comments: [...(remotePost.comments || []), ...extraLocalComments]
+                            };
                         });
-                    }
-                });
+                        prev.forEach(p => {
+                            if (!merged.some(m => m.id === p.id) && String(p.id).startsWith('local-')) {
+                                merged.unshift(p);
+                            }
+                        });
+                        return merged;
+                    });
+                }
             });
         }
-    }, [isInitializing, user?.id]);
+    }, [isInitializing, user?.id, hasSupabaseSession]);
 
     useEffect(() => { 
         if (user?.id) {
@@ -644,7 +716,14 @@ const AppContent: React.FC = () => {
                                     if (noLocals.some(p => p.id === formattedPost.id)) return noLocals;
                                     return [formattedPost, ...noLocals];
                                 } else {
-                                    return noLocals.map(p => p.id === formattedPost.id ? { ...p, ...formattedPost } : p);
+                                    // 🛡️ Preservar interações locais do utilizador ao receber UPDATE de post em tempo real
+                                    return noLocals.map(p => p.id === formattedPost.id ? {
+                                        ...p,
+                                        ...formattedPost,
+                                        isLikedByUser: p.isLikedByUser,
+                                        isSaved: p.isSaved,
+                                        userVote: p.userVote
+                                    } : p);
                                 }
                             });
                         }
@@ -979,20 +1058,18 @@ const AppContent: React.FC = () => {
             const PAGE_SIZE = 20;
 
             if (user?.id) {
-                // [MIRA V2026.GOLD] SOVEREIGN SYNC: Fetch interactions FIRST to avoid flicker
-                const [savedIds, interactions] = await Promise.all([
-                    fetchSavedPosts(user.id),
-                    fetchUserInteractions(user.id)
+                // [MIRA V2026.GOLD] SOVEREIGN SYNC: Fetch canonical interactions + posts together
+                const [interactions, dbPosts] = await Promise.all([
+                    fetchUserInteractions(user.id),
+                    communityService.fetchPosts(user.id, PAGE_SIZE, 0)
                 ]);
-
-                const dbPosts = await communityService.fetchPosts(user.id, PAGE_SIZE, 0);
                 
                 const hydratedPosts = (dbPosts || []).map(p => ({
                   ...p,
                   category: normalizeCategory(p.category),
-                  isLikedByUser: interactions.likes.has(p.id) || !!p.isLikedByUser,
-                  userVote: interactions.votes[p.id] || p.userVote || undefined,
-                  isSaved: savedIds.has(p.id) || !!p.isSaved
+                  isLikedByUser: interactions.authoritative ? interactions.likes.has(p.id) : (interactions.likes.has(p.id) || !!p.isLikedByUser),
+                  userVote: interactions.authoritative ? interactions.votes[p.id] : (interactions.votes[p.id] || p.userVote || undefined),
+                  isSaved: interactions.authoritative ? interactions.saved.has(p.id) : (interactions.saved.has(p.id) || !!p.isSaved)
                 }));
 
                 // MIRA V2026.GOLD: Apply pending interactions to fetched posts for local consistency
@@ -1107,12 +1184,16 @@ const AppContent: React.FC = () => {
             
             if (newPosts.length > 0) {
               setMasterPosts(prev => {
-                const combined = [...prev, ...newPosts];
-                // Unique by ID
-                const unique = Array.from(new Map(combined.map(p => [p.id, {
+                const hydratedNew = newPosts.map(p => ({
                   ...p,
-                  category: normalizeCategory(p.category)
-                }])).values());
+                  category: normalizeCategory(p.category),
+                  isLikedByUser: likedPostsIds.has(p.id),
+                  isSaved: savedPostsIds.has(p.id),
+                  userVote: userVotes[p.id]
+                }));
+                const combined = [...prev, ...hydratedNew];
+                // Unique by ID
+                const unique = Array.from(new Map(combined.map(p => [p.id, p])).values());
                 return unique.sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
               });
               setCommOffset(prev => prev + PAGE_SIZE);
@@ -1126,64 +1207,7 @@ const AppContent: React.FC = () => {
         }
     };
 
-    // ⚡ MIRA REALTIME: Listen for live posts & comments from Supabase PostgreSQL
-    useEffect(() => {
-        if (!user?.id) return;
-
-        const channel = communityService.subscribeToCommunityChanges(
-            (newPost) => {
-                setMasterPosts(prev => {
-                    if ((prev || []).some(p => p.id === newPost.id)) return prev;
-                    return [newPost, ...(prev || [])];
-                });
-            },
-            (newComment) => {
-                setMasterPosts(prev => (prev || []).map(p => {
-                    if (p.id === newComment.post_id) {
-                        const localTempMatch = (p.comments || []).find(c => 
-                            c.id && c.id.startsWith('local-comment-') && 
-                            c.authorId === newComment.author_id && 
-                            c.content === newComment.content
-                        );
-
-                        if (localTempMatch) {
-                            // Reconciliação imediata: substitui o ID local pelo UUID oficial preservando o perfil local
-                            return {
-                                ...p,
-                                comments: (p.comments || []).map(c => c.id === localTempMatch.id ? { ...c, id: newComment.id } : c)
-                            };
-                        }
-
-                        const alreadyExists = (p.comments || []).some(c => c.id === newComment.id);
-                        if (alreadyExists) return p;
-
-                        const authorName = (newComment.author_id === user.id) ? (user.name || 'Membro') : (newComment.author_name || 'Membro');
-                        const authorAvatar = (newComment.author_id === user.id) ? (user.avatar || '') : (newComment.author_avatar || '');
-
-                        return {
-                            ...p,
-                            comments: [...(p.comments || []), {
-                                id: newComment.id,
-                                authorId: newComment.author_id,
-                                authorName: authorName,
-                                authorAvatar: authorAvatar,
-                                content: newComment.content,
-                                timestamp: newComment.created_at || new Date().toISOString(),
-                                likes: newComment.likes_count || 0,
-                                parentId: newComment.parent_id || null,
-                                translations: {}
-                            }]
-                        };
-                    }
-                    return p;
-                }));
-            }
-        );
-
-        return () => {
-            supabase.removeChannel(channel);
-        };
-    }, [user?.id]);
+    // (Canal Realtime unificado em community_realtime acima — removida subscrição duplicada)
 
 
     // V5.4.1: Handle auth callback URL on mount only (not on user change)
@@ -1373,34 +1397,48 @@ const AppContent: React.FC = () => {
     };
 
     const handleToggleSavePost = async (postId: string) => {
-        if (!user) return;
+        if (!user?.id) return;
+        if (inFlightSavesRef.current.has(postId)) return;
+
         const isCurrentlySaved = savedPostsIds.has(postId);
+        const nextSaved = !isCurrentlySaved;
+        inFlightSavesRef.current.add(postId);
         
         try {
-            // Otimista: Actualizar UI
+            // Otimista: Actualizar Set + masterPosts em conjunto (fonte única consistente)
             setSavedPostsIds(prev => {
                 const n = new Set(prev);
-                if (isCurrentlySaved) n.delete(postId);
-                else n.add(postId);
+                if (nextSaved) n.add(postId);
+                else n.delete(postId);
                 return n;
             });
+            setMasterPosts(prev => prev.map(p => p.id === postId ? { ...p, isSaved: nextSaved } : p));
 
-            // Persistência: Enfileirar via SyncService (Soberania V2026.GOLD)
-            await syncService.enqueue('save', { 
-                postId, 
-                userId: user.id, 
-                isRemoving: isCurrentlySaved 
-            });
-            
+            // Persistência direta e idempotente via Gateway /api/community
+            const res = await communityService.toggleSavePost(postId, user.id, isCurrentlySaved);
+            const serverSaved = typeof res?.isSaved === 'boolean' ? res.isSaved : (res?.action ? res.action !== 'removed' : nextSaved);
+
+            if (serverSaved !== nextSaved) {
+                setSavedPostsIds(prev => {
+                    const n = new Set(prev);
+                    if (serverSaved) n.add(postId);
+                    else n.delete(postId);
+                    return n;
+                });
+                setMasterPosts(prev => prev.map(p => p.id === postId ? { ...p, isSaved: serverSaved } : p));
+            }
         } catch (err: any) {
             console.error('MIRA Save Error:', err);
-            // Reverter estado local em caso de erro catastrófico imediato
+            // Reverter estado local em caso de erro
             setSavedPostsIds(prev => {
                 const n = new Set(prev);
                 if (isCurrentlySaved) n.add(postId);
                 else n.delete(postId);
                 return n;
             });
+            setMasterPosts(prev => prev.map(p => p.id === postId ? { ...p, isSaved: isCurrentlySaved } : p));
+        } finally {
+            inFlightSavesRef.current.delete(postId);
         }
     };
 
@@ -1421,6 +1459,7 @@ const AppContent: React.FC = () => {
                 masterPosts={masterPosts} 
                 setMasterPosts={setMasterPosts} 
                 savedPostsIds={savedPostsIds} 
+                setSavedPostsIds={setSavedPostsIds}
                 onToggleSavePost={handleToggleSavePost} 
                 likedPosts={likedPostsIds}
                 setLikedPosts={setLikedPostsIds}

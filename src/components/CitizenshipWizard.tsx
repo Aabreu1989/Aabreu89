@@ -71,11 +71,11 @@ export const CitizenshipWizard: React.FC<CitizenshipWizardProps> = ({
             id: 'residence',
             title: 'Naturalização por Residência Legal — CPLP',
             icon: '⏱️',
-            tag: '5 ANOS (Art. 15.º)',
+            tag: '7 ANOS (Lei 1/2026)',
             tagColor: 'bg-sky-500/10 text-sky-500 border-sky-500/20',
             glow: 'hover:shadow-sky-500/5',
             ring: 'hover:ring-sky-400/30',
-            sub: 'Cidadãos de países CPLP: 5 anos de residência legal (Art. 15.º, n.º 4 da Lei da Nacionalidade: releva o tempo desde o pedido de residência temporária na AIMA, desde que a autorização venha a ser deferida).'
+            sub: 'Lei Orgânica n.º 1/2026 (desde 19/05/2026): 7 anos de residência legal contados da emissão do título (processos pendentes antes de 19/05/2026 mantêm 5 anos). Exige provas de cultura/história/direitos e declaração solene.'
         },
         {
             id: 'marriage',
@@ -89,23 +89,23 @@ export const CitizenshipWizard: React.FC<CitizenshipWizardProps> = ({
         },
         {
             id: 'ancestry',
-            title: 'Descendência de Cidadão Português',
+            title: 'Descendência de Cidadão Português (Filhos, Netos e Bisnetos)',
             icon: '🧬',
             tag: 'DESCENDÊNCIA',
             tagColor: 'bg-violet-500/10 text-violet-400 border-violet-500/20',
             glow: 'hover:shadow-violet-500/5',
             ring: 'hover:ring-violet-400/30',
-            sub: 'Filho ou neto de cidadão português (Art. 1.º da Lei da Nacionalidade). Não exige residência em Portugal.'
+            sub: 'Filho ou neto de cidadão português (Lei 1/2026: netos cumprem requisitos de cultura/língua e declaração solene; bisnetos previstos com 5 anos de residência legal).'
         },
         {
             id: 'filho_nascido_portugal',
             title: 'Filho Nascido em Portugal (Filhos de Estrangeiros)',
             icon: '👶',
-            tag: 'LEI NACIONALIDADE',
+            tag: '5 ANOS (APÓS 19/05/2026)',
             tagColor: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
             glow: 'hover:shadow-amber-500/5',
             ring: 'hover:ring-amber-400/30',
-            sub: 'Nascimento em Portugal: basta que um dos progenitores resida legalmente no país à data do nascimento (Art. 1.º n.º 1 al. f).'
+            sub: 'Lei Orgânica n.º 1/2026: nascidos a partir de 19/05/2026 exigem 5 anos de residência legal de um progenitor (nascidos antes de 19/05/2026: 1 ano, Lei 2/2020).'
         },
         {
             id: 'equality_status',
@@ -125,11 +125,11 @@ export const CitizenshipWizard: React.FC<CitizenshipWizardProps> = ({
             id: 'residence',
             title: 'Naturalização por Residência Legal — Geral',
             icon: '⏱️',
-            tag: '5 ANOS (Art. 15.º)',
+            tag: '10 ANOS (Lei 1/2026)',
             tagColor: 'bg-orange-500/10 text-orange-400 border-orange-500/20',
             glow: 'hover:shadow-orange-500/5',
             ring: 'hover:ring-orange-400/30',
-            sub: 'Regime Geral: 5 anos de residência legal (Art. 15.º, n.º 4 da Lei da Nacionalidade: releva o tempo desde o pedido de residência temporária na AIMA, desde que a autorização venha a ser deferida).'
+            sub: 'Lei Orgânica n.º 1/2026 (desde 19/05/2026): 10 anos de residência legal (7 anos para UE/CPLP) contados da emissão do título; processos pendentes antes de 19/05/2026 mantêm 5 anos.'
         },
         {
             id: 'marriage',
@@ -143,33 +143,33 @@ export const CitizenshipWizard: React.FC<CitizenshipWizardProps> = ({
         },
         {
             id: 'ancestry',
-            title: 'Descendência de Cidadão Português',
+            title: 'Descendência de Cidadão Português (Filhos, Netos e Bisnetos)',
             icon: '🧬',
             tag: 'DESCENDÊNCIA',
             tagColor: 'bg-violet-500/10 text-violet-400 border-violet-500/20',
             glow: 'hover:shadow-violet-500/5',
             ring: 'hover:ring-violet-400/30',
-            sub: 'Filho ou neto de cidadão português (Art. 1.º da Lei da Nacionalidade). Não exige residência em Portugal.'
+            sub: 'Filho ou neto de cidadão português (Lei 1/2026: netos cumprem requisitos de língua/cultura e declaração solene; bisnetos previstos com 5 anos de residência legal).'
         },
         {
             id: 'sephardic',
-            title: 'Descendência Judaica Sefardita',
+            title: 'Descendência Judaica Sefardita (Regime Revogado)',
             icon: '🕍',
-            tag: 'ESPECIAL',
-            tagColor: 'bg-purple-500/10 text-purple-400 border-purple-500/20',
-            glow: 'hover:shadow-purple-500/5',
-            ring: 'hover:ring-purple-400/30',
-            sub: 'Para descendentes de judeus sefarditas portugueses (Art. 6.º n.º 7). Requer certificado de comunidade israelita e ligação a Portugal.'
+            tag: 'REVOGADO (19/05/2026)',
+            tagColor: 'bg-rose-500/10 text-rose-400 border-rose-500/20',
+            glow: 'hover:shadow-rose-500/5',
+            ring: 'hover:ring-rose-400/30',
+            sub: 'Regime especial REVOGADO pela Lei Orgânica n.º 1/2026 (19/05/2026). Apenas processos já pendentes no IRN antes desta data prosseguem ao abrigo do regime transitório.'
         },
         {
             id: 'filho_nascido_portugal',
             title: 'Filho Nascido em Portugal (Filhos de Estrangeiros)',
             icon: '👶',
-            tag: 'LEI NACIONALIDADE',
+            tag: '5 ANOS (APÓS 19/05/2026)',
             tagColor: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
             glow: 'hover:shadow-amber-500/5',
             ring: 'hover:ring-amber-400/30',
-            sub: 'Nascimento em Portugal: atribuição da nacionalidade originária se um dos progenitores residir legalmente em Portugal.'
+            sub: 'Lei Orgânica n.º 1/2026: nascidos a partir de 19/05/2026 exigem 5 anos de residência legal de um progenitor (nascidos antes de 19/05/2026: 1 ano).'
         },
     ];
 
@@ -183,6 +183,10 @@ export const CitizenshipWizard: React.FC<CitizenshipWizardProps> = ({
         'Estatuto Tipo 1: Direitos Civis (Concursos públicos, empresas, saúde SNS e igualdade laboral)',
         'Estatuto Tipo 2: Direitos Políticos (Votar e ser votado em eleições em Portugal - 3 anos residência)',
         'Emissão de Cartão de Cidadão para Estrangeiro no IRN + Chave Móvel Digital (CMD)'
+    ] : pathway === 'sephardic' ? [
+        '⛔ REGIME REVOGADO: A Lei Orgânica n.º 1/2026 (em vigor desde 19/05/2026) eliminou o regime especial de naturalização para descendentes de judeus sefarditas.',
+        '✅ PROCESSOS PENDENTES: Apenas pedidos já submetidos no IRN antes de 19/05/2026 continuam em tramitação pela lei anterior.',
+        '🔍 ALTERNATIVAS VIGENTES: Verifique elegibilidade por Tempo de Residência Legal (7 anos CPLP/UE · 10 anos outros), Casamento/União de Facto (3 anos) ou Descendência direta.'
     ] : pathway === 'filho_nascido_portugal' ? [
         '📅 Verifique a data de nascimento do filho (ANTES ou APÓS 19/05/2026)',
         '✅ ANTES de 19/05/2026 (Lei 2/2020): 1 ano de residência legal de um dos pais à data do nascimento',
@@ -203,6 +207,8 @@ export const CitizenshipWizard: React.FC<CitizenshipWizardProps> = ({
         isCPLP
             ? t('citz_doc_lang_exempt', lang)
             : t('citz_doc_lang_cert', lang),
+        'Prova/certificado de conhecimentos da história, cultura, símbolos nacionais e direitos/deveres (Lei Orgânica n.º 1/2026)',
+        'Declaração solene de adesão aos princípios do Estado de direito democrático (Lei Orgânica n.º 1/2026)',
     ];
 
     return (

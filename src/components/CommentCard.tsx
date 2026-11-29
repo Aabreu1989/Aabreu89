@@ -123,13 +123,13 @@ const CommentCard: React.FC<CommentCardProps> = ({
                                 <button 
                                     onClick={() => onLikeComment(post.id, comment.id)} 
                                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border transition-all active:scale-95 text-xs font-bold ${
-                                        (comment.isLikedByUser || likedComments?.has(comment.id)) 
+                                        likedComments?.has(comment.id) 
                                         ? 'bg-blue-50 text-mira-blue border-blue-200/60 font-black shadow-sm' 
                                         : 'bg-slate-50 text-slate-500 border-slate-100 hover:bg-slate-100'
                                     }`}
                                     title="Apoiar"
                                 >
-                                    <Handshake size={14} className={(comment.isLikedByUser || likedComments?.has(comment.id)) ? 'fill-mira-blue text-mira-blue' : 'text-slate-400'} />
+                                    <Handshake size={14} className={likedComments?.has(comment.id) ? 'fill-mira-blue text-mira-blue' : 'text-slate-400'} />
                                     <span>{comment.likes > 0 ? comment.likes : 0}</span>
                                 </button>
 

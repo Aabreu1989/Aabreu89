@@ -51,11 +51,11 @@ const POST_BACKGROUNDS = [
 
 const CommunityViewComponent = ({
   language, user, onViewChange, onEarnPoints, masterPosts, setMasterPosts, 
-  savedPostsIds, onToggleSavePost, likedPosts, setLikedPosts, likedComments, 
+  savedPostsIds, setSavedPostsIds, onToggleSavePost, likedPosts, setLikedPosts, likedComments, 
   setLikedComments, userVotes, setUserVotes, targetPostId, targetCommentId, 
   onClearTargetPost, onUpdateUser, onLoadMore, hasMore, isLoading, onViewProfile, 
   translatedPosts, setTranslatedPosts
-}) => {
+}: any) => {
   const [activeCategory, setActiveCategory] = useState<UnifiedCategory | 'Todos'>(() => {
     const saved = localStorage.getItem('mira_community_cat') || 'Todos';
     return (saved === 'Todos' ? 'Todos' : normalizeCategory(saved)) as any;
@@ -105,19 +105,99 @@ const CommunityViewComponent = ({
   const [commentContent, setCommentContent] = useState('');
   const [isCommenting, setIsCommenting] = useState(false);
   const [followedUserIds, setFollowedUserIds] = useState<Set<string>>(new Set());
+  const inFlightLikesRef = useRef<Set<string>>(new Set());
+  const inFlightVotesRef = useRef<Set<string>>(new Set());
+  const inFlightCommentLikesRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    if (user?.id) {
-      followService.getFollowingSet(user.id).then(set => setFollowedUserIds(set));
-      
-      // 🛡️ REVALIDAÇÃO REAL SOBERANA DOS POSTS DO SUPABASE
-      communityService.fetchPosts(user.id).then(fetched => {
-        if (fetched && fetched.length > 0) {
-          setMasterPosts(fetched);
+    if (!user?.id) return;
+    let isMounted = true;
+
+    followService.getFollowingSet(user.id).then(set => {
+      if (isMounted) setFollowedUserIds(set);
+    });
+    
+    // 🛡️ REVALIDAÇÃO REAL SOBERANA: Sincroniza interações canónicas + posts sem sobrescrever cliques em curso
+    Promise.all([
+      communityService.fetchMyInteractions(user.id).catch(() => null),
+      communityService.fetchPosts(user.id)
+    ]).then(([interactions, fetched]) => {
+      if (!isMounted) return;
+
+      if (interactions) {
+        setLikedPosts((prev: Set<string>) => {
+          const next = new Set<string>(interactions.likedPostIds);
+          // Preservar qualquer like que esteja em voo neste momento
+          inFlightLikesRef.current.forEach(pid => {
+            if (prev.has(pid)) next.add(pid);
+            else next.delete(pid);
+          });
+          return next;
+        });
+
+        if (setSavedPostsIds) {
+          setSavedPostsIds(new Set<string>(interactions.savedPostIds));
         }
-      }).catch(err => console.warn("MIRA: Revalidação de posts em background:", err));
-    }
-  }, [user?.id, setMasterPosts]);
+
+        setLikedComments((prev: Set<string>) => {
+          const next = new Set<string>(interactions.likedCommentIds);
+          inFlightCommentLikesRef.current.forEach(cid => {
+            if (prev.has(cid)) next.add(cid);
+            else next.delete(cid);
+          });
+          return next;
+        });
+
+        setUserVotes((prev: Record<string, 'true' | 'false'>) => {
+          const next: Record<string, 'true' | 'false'> = { ...interactions.userVotes };
+          inFlightVotesRef.current.forEach(pid => {
+            if (prev[pid]) next[pid] = prev[pid];
+            else delete next[pid];
+          });
+          return next;
+        });
+      }
+
+      if (fetched && fetched.length > 0) {
+        setMasterPosts((prev: Post[]) => {
+          const prevMap = new Map(prev.map(p => [p.id, p]));
+          const merged: Post[] = fetched.map(remotePost => {
+            const existing = prevMap.get(remotePost.id);
+            const isLikeInFlight = inFlightLikesRef.current.has(remotePost.id);
+            const isVoteInFlight = inFlightVotesRef.current.has(remotePost.id);
+            const remoteCommentIds = new Set((remotePost.comments || []).map(c => c.id));
+            const extraLocalComments = existing
+              ? (existing.comments || []).filter(c => !remoteCommentIds.has(c.id))
+              : [];
+
+            return {
+              ...remotePost,
+              likes: (isLikeInFlight && existing) ? existing.likes : remotePost.likes,
+              isLikedByUser: (isLikeInFlight && existing)
+                ? existing.isLikedByUser
+                : (interactions ? interactions.likedPostIds.has(remotePost.id) : remotePost.isLikedByUser),
+              usefulVotes: (isVoteInFlight && existing) ? existing.usefulVotes : remotePost.usefulVotes,
+              fakeVotes: (isVoteInFlight && existing) ? existing.fakeVotes : remotePost.fakeVotes,
+              userVote: (isVoteInFlight && existing)
+                ? existing.userVote
+                : (interactions ? interactions.userVotes[remotePost.id] : remotePost.userVote),
+              isSaved: interactions ? interactions.savedPostIds.has(remotePost.id) : remotePost.isSaved,
+              comments: [...(remotePost.comments || []), ...extraLocalComments]
+            };
+          });
+
+          prev.forEach(p => {
+            if (!merged.some(m => m.id === p.id) && String(p.id).startsWith('local-')) {
+              merged.unshift(p);
+            }
+          });
+          return merged;
+        });
+      }
+    }).catch(err => console.warn("MIRA: Revalidação de posts em background:", err));
+
+    return () => { isMounted = false; };
+  }, [user?.id, setMasterPosts, setLikedPosts, setLikedComments, setUserVotes]);
 
   // 🧬 1. MEMO DE POSTS COM REGRAS DE SOBERANIA
   const masterPostsWithLocal = useMemo(() => {
@@ -160,22 +240,14 @@ const CommunityViewComponent = ({
     return combined
         .filter(p => !pendingDeletes.has(p.id))
         .map(p => {
-            // 🛡️ RECONCILIAÇÃO CANÓNICA SOBERANA:
-            // 1. Ações pendentes locais têm prioridade máxima imediata.
-            // 2. Os Sets/Records hidratados pelo App.tsx (fetchUserInteractions) representam o estado real autenticado.
-            // 3. Fallback para as propriedades do post retornado.
-            const hasPendingLike = pendingActions.some(a => a.action === 'like' && String((a.payload as any).postId) === String(p.id));
-            const hasPendingVote = pendingActions.some(a => a.action === 'vote' && String((a.payload as any).postId) === String(p.id));
-
-            const isLiked = hasPendingLike 
-              ? likedPosts.has(p.id) 
-              : (likedPosts.has(p.id) || !!p.isLikedByUser);
-
-            const currentVote = hasPendingVote 
-              ? userVotes[p.id] 
-              : (userVotes[p.id] || p.userVote || undefined);
-
-            const isSaved = savedPostsIds.has(p.id) || !!p.isSaved;
+            // 🛡️ FONTE ÚNICA DE VERDADE CANÓNICA:
+            // Os Sets/Records hidratados via get_my_interactions + atualizados atomicamente pelos handlers
+            // comandam o estado visual e lógico sem OR (||) que impedia descurtir/dessalvar.
+            const isLiked = likedPosts.has(p.id);
+            const rawVote = userVotes[p.id];
+            const currentVote: 'true' | 'false' | undefined =
+              (rawVote === 'true' || rawVote === 'false') ? rawVote : undefined;
+            const isSaved = savedPostsIds.has(p.id);
             const isFollowingAuthor = followedUserIds.has(p.authorId);
             
             return {
@@ -518,90 +590,192 @@ const handleDeletePost = async (postId: string) => {
   };
 
   const handleLike = async (postId: string) => {
+    if (!user?.id) return;
+    if (inFlightLikesRef.current.has(postId)) return;
+
+    const targetPost = masterPostsWithLocal.find(p => p.id === postId);
+    if (!targetPost) return;
+
+    const wasLiked = likedPosts.has(postId);
+    const intent: 'add' | 'remove' = wasLiked ? 'remove' : 'add';
+    const nextLiked = intent === 'add';
+    const preClickLikes = targetPost.likes ?? 0;
+
+    inFlightLikesRef.current.add(postId);
+
+    // 1. Atualização Otimista Instantânea (fonte única: likedPosts + masterPosts)
+    setLikedPosts((prev: Set<string>) => {
+      const next = new Set(prev);
+      if (nextLiked) next.add(postId);
+      else next.delete(postId);
+      return next;
+    });
+
+    setMasterPosts((prev: Post[]) => prev.map(p => {
+      if (p.id === postId) {
+        return {
+          ...p,
+          likes: Math.max(0, preClickLikes + (nextLiked ? 1 : -1)),
+          isLikedByUser: nextLiked
+        };
+      }
+      return p;
+    }));
+
+    if (nextLiked) {
+      showToast(t('toast_liked', language), "success");
+    }
+
     try {
-      // 🛡️ MIRA SOBERANIA: Precisamos encontrar o post atual para saber o estado real
-      const targetPost = masterPostsWithLocal.find(p => p.id === postId);
-      if (!targetPost) return;
+      // 2. Persistência Soberana Idempotente (intent explícito evita apagar like por dessincronia)
+      const serverRes = await communityService.vote(postId, user.id, 'like', intent);
 
-      // O estado atual do like vem da união resiliente no useMemo
-      const isCurrentlyLiked = targetPost.isLikedByUser;
-      const action = isCurrentlyLiked ? 'removed' : 'added';
+      // 3. Reconciliar com o estado canónico devolvido pelo servidor
+      const confirmedLiked = typeof serverRes?.isLiked === 'boolean'
+        ? serverRes.isLiked
+        : (serverRes?.action ? serverRes.action !== 'removed' : nextLiked);
 
-      // Atualizar o estado local (Sets) para feedback instantâneo
-      setLikedPosts(prev => {
+      setLikedPosts((prev: Set<string>) => {
         const next = new Set(prev);
-        if (action === 'added') next.add(postId);
+        if (confirmedLiked) next.add(postId);
         else next.delete(postId);
         return next;
       });
-      
-      // Atualizar o contador no masterPosts imediatamente
-      // 🛡️ MIRA SOBERANIA: Atualização Atómica do Estado Master
-      setMasterPosts(prev => prev.map(p => {
+
+      setMasterPosts((prev: Post[]) => prev.map(p => {
         if (p.id === postId) {
-          const countChange = action === 'added' ? 1 : -1;
-          return { 
-            ...p, 
-            likes: Math.max(0, p.likes + countChange),
-            isLikedByUser: action === 'added' // Sincronização direta
+          return {
+            ...p,
+            likes: typeof serverRes?.totalLikes === 'number'
+              ? serverRes.totalLikes
+              : Math.max(0, preClickLikes + (confirmedLiked === wasLiked ? 0 : (confirmedLiked ? 1 : -1))),
+            isLikedByUser: confirmedLiked
           };
         }
         return p;
       }));
-      
-      // Feedback háptico/visual
-      if (action === 'added') {
-        showToast(t('toast_liked', language), "success");
-      }
 
-      // Persistência Soberana: Invocação direta
-      await communityService.vote(postId, user.id, 'like');
-      analytics.track('post_like', user.id, 'comunidade', { postId, action });
+      analytics.track('post_like', user.id, 'comunidade', { postId, action: serverRes?.action || (confirmedLiked ? 'added' : 'removed') });
     } catch (e) {
       console.error("MIRA Like Error:", e);
+      // Rollback atómico em caso de falha na API
+      setLikedPosts((prev: Set<string>) => {
+        const next = new Set(prev);
+        if (wasLiked) next.add(postId);
+        else next.delete(postId);
+        return next;
+      });
+      setMasterPosts((prev: Post[]) => prev.map(p => {
+        if (p.id === postId) {
+          return { ...p, likes: preClickLikes, isLikedByUser: wasLiked };
+        }
+        return p;
+      }));
+      showToast('Não foi possível registar o apoio. Tenta novamente.', 'error');
+    } finally {
+      inFlightLikesRef.current.delete(postId);
     }
   };
 
   const handleFactVote = async (postId: string, isTrue: boolean) => {
+    if (!user?.id) return;
+    if (inFlightVotesRef.current.has(postId)) return;
+
+    const targetPost = masterPostsWithLocal.find(p => p.id === postId);
+    if (!targetPost) return;
+
     const voteType = isTrue ? 'useful' : 'fake';
+    const clickedVote: 'true' | 'false' = isTrue ? 'true' : 'false';
+    const prevVote: 'true' | 'false' | undefined =
+      (userVotes[postId] === 'true' || userVotes[postId] === 'false') ? userVotes[postId] : undefined;
+    const isRemoving = prevVote === clickedVote;
+    const intent: 'add' | 'remove' = isRemoving ? 'remove' : 'add';
+    const nextVote: 'true' | 'false' | undefined = isRemoving ? undefined : clickedVote;
+
+    const preUseful = targetPost.usefulVotes ?? 0;
+    const preFake = targetPost.fakeVotes ?? 0;
+
+    inFlightVotesRef.current.add(postId);
+
+    // 1. Atualização Otimista Instantânea (removendo a chave com delete, nunca null)
+    setUserVotes((prev: Record<string, 'true' | 'false'>) => {
+      const next = { ...prev };
+      if (nextVote) next[postId] = nextVote;
+      else delete next[postId];
+      return next;
+    });
+
+    setMasterPosts((prev: Post[]) => prev.map(p => {
+      if (p.id === postId) {
+        let nextUseful = preUseful;
+        let nextFake = preFake;
+        if (prevVote === 'true') nextUseful = Math.max(0, nextUseful - 1);
+        if (prevVote === 'false') nextFake = Math.max(0, nextFake - 1);
+        if (nextVote === 'true') nextUseful += 1;
+        if (nextVote === 'false') nextFake += 1;
+
+        return {
+          ...p,
+          usefulVotes: nextUseful,
+          fakeVotes: nextFake,
+          userVote: nextVote
+        };
+      }
+      return p;
+    }));
+
+    if (nextVote) {
+      showToast(isTrue ? t('toast_fact_true', language) : t('toast_fact_false', language), "success");
+    }
+
     try {
-      // Otimista: Actualizar UI
-      const targetPost = masterPostsWithLocal.find(p => p.id === postId);
-      const currentVote = userVotes[postId] || targetPost?.userVote;
-      const action = currentVote === (isTrue ? 'true' : 'false') ? 'removed' : 'added';
+      // 2. Persistência Soberana Idempotente
+      const serverRes = await communityService.vote(postId, user.id, voteType, intent);
 
-      setUserVotes(prev => ({
-        ...prev,
-        [postId]: action === 'added' ? (isTrue ? 'true' : 'false') : (null as any)
-      }));
+      // 3. Reconciliar com contadores e voto confirmados pelo servidor
+      const confirmedVote: 'true' | 'false' | undefined =
+        serverRes?.userVote === 'true' ? 'true'
+          : serverRes?.userVote === 'false' ? 'false'
+            : (serverRes?.userVote === null ? undefined : nextVote);
 
-      setMasterPosts(prev => prev.map(p => {
+      setUserVotes((prev: Record<string, 'true' | 'false'>) => {
+        const next = { ...prev };
+        if (confirmedVote) next[postId] = confirmedVote;
+        else delete next[postId];
+        return next;
+      });
+
+      setMasterPosts((prev: Post[]) => prev.map(p => {
         if (p.id === postId) {
-          const countKey = isTrue ? 'usefulVotes' : 'fakeVotes';
-          const countChange = action === 'added' ? 1 : -1;
-          
-          let updates: any = { 
-            [countKey]: Math.max(0, ((p as any)[countKey] || 0) + countChange),
-            userVote: action === 'added' ? (isTrue ? 'true' : 'false') : undefined 
+          return {
+            ...p,
+            usefulVotes: typeof serverRes?.usefulVotes === 'number' ? serverRes.usefulVotes : p.usefulVotes,
+            fakeVotes: typeof serverRes?.fakeVotes === 'number' ? serverRes.fakeVotes : p.fakeVotes,
+            userVote: confirmedVote
           };
-
-          if (action === 'added' && currentVote) {
-             const oppositeKey = isTrue ? 'fakeVotes' : 'usefulVotes';
-             updates[oppositeKey] = Math.max(0, ((p as any)[oppositeKey] || 0) - 1);
-          }
-
-          return { ...p, ...updates };
         }
         return p;
       }));
 
-      showToast(isTrue ? t('toast_fact_true', language) : t('toast_fact_false', language), "success");
-
-      // Persistência Soberana: Invocar communityService.vote diretamente no Supabase PostgreSQL
-      await communityService.vote(postId, user.id, voteType);
-      analytics.track('post_fact_vote', user.id, 'comunidade', { postId, voteType, action });
+      analytics.track('post_fact_vote', user.id, 'comunidade', { postId, voteType, action: serverRes?.action || (confirmedVote ? 'added' : 'removed') });
     } catch (e) {
       console.error("MIRA Vote Error:", e);
+      // Rollback atómico em caso de falha na API
+      setUserVotes((prev: Record<string, 'true' | 'false'>) => {
+        const next = { ...prev };
+        if (prevVote) next[postId] = prevVote;
+        else delete next[postId];
+        return next;
+      });
+      setMasterPosts((prev: Post[]) => prev.map(p => {
+        if (p.id === postId) {
+          return { ...p, usefulVotes: preUseful, fakeVotes: preFake, userVote: prevVote };
+        }
+        return p;
+      }));
+      showToast('Não foi possível registar o voto. Tenta novamente.', 'error');
+    } finally {
+      inFlightVotesRef.current.delete(postId);
     }
   };
 
@@ -703,18 +877,22 @@ const handleDeletePost = async (postId: string) => {
   };
 
   const handleLikeComment = async (postId: string, commentId: string) => {
+    if (!user?.id) return;
+    if (inFlightCommentLikesRef.current.has(commentId)) return;
+
     const isCurrentlyLiked = likedComments.has(commentId);
     const isRemoving = isCurrentlyLiked;
+    inFlightCommentLikesRef.current.add(commentId);
 
     // 1. Atualização Otimista Instantânea (<50ms)
-    setLikedComments(prev => {
+    setLikedComments((prev: Set<string>) => {
       const next = new Set(prev);
       if (isRemoving) next.delete(commentId);
       else next.add(commentId);
       return next;
     });
 
-    setMasterPosts(prev => prev.map(p => {
+    setMasterPosts((prev: Post[]) => prev.map(p => {
       if (p.id === postId) {
         return {
           ...p,
@@ -731,20 +909,41 @@ const handleDeletePost = async (postId: string) => {
 
     // 2. Persistência Soberana no PostgreSQL via Gateway
     try {
-      await communityService.toggleCommentLike(commentId, user?.id, isRemoving);
-      if (!isRemoving) {
+      const res = await communityService.toggleCommentLike(commentId, user.id, isRemoving);
+      const confirmedLiked = res?.action ? res.action !== 'removed' : !isRemoving;
+
+      setLikedComments((prev: Set<string>) => {
+        const next = new Set(prev);
+        if (confirmedLiked) next.add(commentId);
+        else next.delete(commentId);
+        return next;
+      });
+
+      if (typeof res?.likesCount === 'number') {
+        setMasterPosts((prev: Post[]) => prev.map(p => {
+          if (p.id === postId) {
+            return {
+              ...p,
+              comments: (p.comments || []).map(c => c.id === commentId ? { ...c, likes: res.likesCount } : c)
+            };
+          }
+          return p;
+        }));
+      }
+
+      if (confirmedLiked) {
         showToast(t('toast_liked', language) || 'Apoio registado!', 'success');
       }
     } catch (err) {
       console.error("🚨 [MIRA Community] Erro ao persistir like de comentário:", err);
       // Rollback de Segurança
-      setLikedComments(prev => {
+      setLikedComments((prev: Set<string>) => {
         const next = new Set(prev);
         if (isRemoving) next.add(commentId);
         else next.delete(commentId);
         return next;
       });
-      setMasterPosts(prev => prev.map(p => {
+      setMasterPosts((prev: Post[]) => prev.map(p => {
         if (p.id === postId) {
           return {
             ...p,
@@ -759,6 +958,8 @@ const handleDeletePost = async (postId: string) => {
         return p;
       }));
       showToast("Falha ao registar apoio. Tenta novamente.", "error");
+    } finally {
+      inFlightCommentLikesRef.current.delete(commentId);
     }
   };
 
@@ -1007,9 +1208,9 @@ const handleDeletePost = async (postId: string) => {
               post={post}
               user={user}
               language={language}
-              isPostLiked={likedPosts.has(post.id)}
-              isPostSaved={savedPostsIds.has(post.id)}
-              userVote={userVotes[post.id]}
+              isPostLiked={!!post.isLikedByUser}
+              isPostSaved={!!post.isSaved}
+              userVote={post.userVote}
               translatedPosts={translatedPosts}
               likedComments={likedComments}
               onLike={handleLike} 

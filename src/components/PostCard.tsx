@@ -74,62 +74,27 @@ const PostCardComponent: React.FC<PostCardProps> = ({
     const { showToast } = useToast();
     const [openMenu, setOpenMenu] = useState(false);
     
-    const [localLiked, setLocalLiked] = useState(isPostLiked);
-    const [localLikeCount, setLocalLikeCount] = useState(post.likes);
-    const [localUsefulCount, setLocalUsefulCount] = useState(post.usefulVotes);
-    const [localFakeCount, setLocalFakeCount] = useState(post.fakeVotes);
-    const [localSaved, setLocalSaved] = useState(isPostSaved);
-    const [localVote, setLocalVote] = useState(userVote);
     const [isFollowing, setIsFollowing] = useState(post.isFollowing || false);
     const [isAnimating, setIsAnimating] = useState<string | null>(null);
 
-    useEffect(() => { setLocalLiked(isPostLiked); }, [isPostLiked]);
-    useEffect(() => { setLocalLikeCount(post.likes); }, [post.likes]);
-    useEffect(() => { setLocalUsefulCount(post.usefulVotes); }, [post.usefulVotes]);
-    useEffect(() => { setLocalFakeCount(post.fakeVotes); }, [post.fakeVotes]);
-    useEffect(() => { setLocalSaved(isPostSaved); }, [isPostSaved]);
-    useEffect(() => { setLocalVote(userVote); }, [userVote]);
     useEffect(() => { setIsFollowing(post.isFollowing || false); }, [post.isFollowing]);
 
+    // 🛡️ FONTE ÚNICA DE VERDADE: Sem cópias locais duplicadas que dessincronizam botões/contadores
     const handleOptimisticLike = () => {
         setIsAnimating('like');
-        // 🧪 SOLDADURA OTIMISTA: Inversão instantânea do estado local
-        const newLiked = !localLiked;
-        setLocalLiked(newLiked);
-        setLocalLikeCount(prev => newLiked ? prev + 1 : Math.max(0, prev - 1));
-        
-        // 🛡️ MIRA SOBERANIA: Toggle real baseado no estado atual da CommunityView
         onLike(post.id);
         setTimeout(() => setIsAnimating(null), 400);
     };
 
     const handleOptimisticSave = () => {
         setIsAnimating('save');
-        setLocalSaved(!localSaved);
         onToggleSave(post.id);
         setTimeout(() => setIsAnimating(null), 400);
     };
 
     const handleOptimisticVote = (vote: 'true' | 'false') => {
         setIsAnimating(vote);
-        const isTrue = vote === 'true';
-        const alreadyVotedAsThis = localVote === vote;
-        
-        // 🧪 SOLDADURA OTIMISTA CIRÚRGICA: Incrementar e decrementar o oposto instantaneamente
-        if (isTrue) {
-            setLocalUsefulCount(prev => alreadyVotedAsThis ? Math.max(0, (prev || 0) - 1) : (prev || 0) + 1);
-            if (!alreadyVotedAsThis && localVote === 'false') {
-                setLocalFakeCount(prev => Math.max(0, (prev || 0) - 1));
-            }
-        } else {
-            setLocalFakeCount(prev => alreadyVotedAsThis ? Math.max(0, (prev || 0) - 1) : (prev || 0) + 1);
-            if (!alreadyVotedAsThis && localVote === 'true') {
-                setLocalUsefulCount(prev => Math.max(0, (prev || 0) - 1));
-            }
-        }
-
-        setLocalVote(alreadyVotedAsThis ? undefined : vote);
-        onFactVote(post.id, isTrue);
+        onFactVote(post.id, vote === 'true');
         setTimeout(() => setIsAnimating(null), 400);
     };
     
@@ -354,24 +319,24 @@ const PostCardComponent: React.FC<PostCardProps> = ({
                     <button 
                         onClick={() => handleOptimisticVote('true')} 
                         className={`py-3 rounded-2xl flex items-center justify-center gap-2 text-[8px] font-extrabold uppercase tracking-widest transition-all border-2 min-h-[44px] shadow-sm ${
-                            localVote === 'true' 
+                            userVote === 'true' 
                             ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/30 scale-105' 
                             : 'bg-white text-emerald-500 border-emerald-50 hover:bg-emerald-50'
                         } ${isAnimating === 'true' ? 'scale-125' : ''}`}
                     >
-                        <CheckCircle size={12} className={`shrink-0 ${localVote === 'true' ? 'fill-white text-emerald-500' : ''}`} /> 
-                        <span className="truncate">{t('comm_fact_true', language)} ({localUsefulCount || 0})</span>
+                        <CheckCircle size={12} className={`shrink-0 ${userVote === 'true' ? 'fill-white text-emerald-500' : ''}`} /> 
+                        <span className="truncate">{t('comm_fact_true', language)} ({post.usefulVotes || 0})</span>
                     </button>
                     <button 
                         onClick={() => handleOptimisticVote('false')} 
                         className={`py-3 rounded-2xl flex items-center justify-center gap-2 text-[8px] font-extrabold uppercase tracking-widest transition-all border-2 min-h-[44px] shadow-sm ${
-                            localVote === 'false' 
+                            userVote === 'false' 
                             ? 'bg-red-500 text-white border-red-500 shadow-lg shadow-red-500/30 scale-105' 
                             : 'bg-white text-red-500 border-red-50 hover:bg-red-50'
                         } ${isAnimating === 'false' ? 'scale-125' : ''}`}
                     >
-                        <XCircle size={12} className={`shrink-0 ${localVote === 'false' ? 'fill-white text-red-500' : ''}`} /> 
-                        <span className="truncate">{t('comm_fact_false', language)} ({localFakeCount || 0})</span>
+                        <XCircle size={12} className={`shrink-0 ${userVote === 'false' ? 'fill-white text-red-500' : ''}`} /> 
+                        <span className="truncate">{t('comm_fact_false', language)} ({post.fakeVotes || 0})</span>
                     </button>
                 </div>
 
@@ -379,13 +344,13 @@ const PostCardComponent: React.FC<PostCardProps> = ({
                     <div className="flex-1 flex justify-around items-center bg-slate-50 p-2 rounded-3xl border border-slate-100">
                         <button onClick={handleOptimisticLike} title="Apoiar" className="flex flex-col items-center gap-1 group transition-all active:scale-90">
                             <div className={`p-2.5 rounded-2xl transition-all ${
-                                localLiked 
+                                isPostLiked 
                                 ? 'bg-red-500 text-white shadow-[0_0_20px_rgba(239,68,68,0.5)] scale-110' 
                                 : 'bg-white text-slate-300 shadow-sm border border-slate-50 hover:border-red-200'
                             } ${isAnimating === 'like' ? 'animate-bounce' : ''}`}>
-                                <HandsHeartIcon size={18} fill={localLiked ? 'currentColor' : 'none'} className={localLiked ? 'text-white' : 'text-slate-300 group-hover:text-red-400'} />
+                                <HandsHeartIcon size={18} fill={isPostLiked ? 'currentColor' : 'none'} className={isPostLiked ? 'text-white' : 'text-slate-300 group-hover:text-red-400'} />
                             </div>
-                            <span className={`text-[10px] font-black uppercase tracking-tight ${localLiked ? 'text-red-500' : 'text-slate-600'}`}>{localLikeCount}</span>
+                            <span className={`text-[10px] font-black uppercase tracking-tight ${isPostLiked ? 'text-red-500' : 'text-slate-600'}`}>{post.likes ?? 0}</span>
                         </button>
 
                         <button onClick={() => onComment(post.id)} className="flex flex-col items-center gap-1 group active:scale-90 transition-all">
@@ -403,14 +368,14 @@ const PostCardComponent: React.FC<PostCardProps> = ({
                             className="flex flex-col items-center gap-1 group active:scale-90 transition-all"
                         >
                             <div className={`p-2.5 rounded-2xl transition-all shadow-sm border ${
-                                localSaved 
+                                isPostSaved 
                                 ? 'bg-blue-600 text-white border-blue-500 shadow-[0_0_20px_rgba(37,99,235,0.5)] scale-110' 
                                 : 'bg-white text-slate-300 border-slate-100 hover:border-blue-200 shadow-sm'
                             } ${isAnimating === 'save' ? 'animate-pulse' : ''}`}>
-                                <Bookmark size={18} fill={localSaved ? 'currentColor' : 'none'} className={localSaved ? 'text-white' : 'text-slate-300 group-hover:text-blue-400'} />
+                                <Bookmark size={18} fill={isPostSaved ? 'currentColor' : 'none'} className={isPostSaved ? 'text-white' : 'text-slate-300 group-hover:text-blue-400'} />
                             </div>
-                            <span className={`text-[10px] font-black uppercase tracking-tight ${localSaved ? 'text-blue-600' : 'text-slate-600'}`}>
-                                {localSaved ? t('comm_saved', language) : t('comm_save_btn', language)}
+                            <span className={`text-[10px] font-black uppercase tracking-tight ${isPostSaved ? 'text-blue-600' : 'text-slate-600'}`}>
+                                {isPostSaved ? t('comm_saved', language) : t('comm_save_btn', language)}
                             </span>
                         </button>
                     </div>

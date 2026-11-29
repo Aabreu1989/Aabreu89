@@ -151,7 +151,7 @@ export default async function handler(req, res) {
           } else if (uv.vote_type === 'true' || uv.vote_type === 'useful') {
             userFactVotes[uv.post_id] = 'true';
           } else if (uv.vote_type === 'fake') {
-            userFactVotes[uv.post_id] = 'fake';
+            userFactVotes[uv.post_id] = 'false';
           }
         });
       }
@@ -178,6 +178,59 @@ export default async function handler(req, res) {
 
     if (!authenticatedUserId) {
       return res.status(401).json({ error: 'Não autorizado: Sessão de utilizador inválida ou expirada. Faça login novamente.' });
+    }
+
+    // 0.5. LEITURA CANÓNICA SOBERANA DAS INTERAÇÕES DO UTILIZADOR AUTENTICADO (Imune a RLS do cliente)
+    if (action === 'get_my_interactions') {
+      const [votesRes, savedRes, commentLikesRes] = await Promise.all([
+        supabaseAdmin
+          .from('post_votes')
+          .select('post_id, vote_type')
+          .eq('user_id', authenticatedUserId),
+        supabaseAdmin
+          .from('saved_posts')
+          .select('post_id')
+          .eq('user_id', authenticatedUserId),
+        supabaseAdmin
+          .from('comment_likes')
+          .select('comment_id')
+          .eq('user_id', authenticatedUserId)
+      ]);
+
+      if (votesRes.error) {
+        console.error('🚨 [MIRA API Community] Erro ao ler post_votes do utilizador:', votesRes.error.message);
+        return res.status(500).json({ error: votesRes.error.message });
+      }
+
+      const likedPostIds = [];
+      const userVotes = {};
+
+      (votesRes.data || []).forEach(v => {
+        const pid = String(v.post_id);
+        if (v.vote_type === 'like') {
+          likedPostIds.push(pid);
+        } else if (v.vote_type === 'true' || v.vote_type === 'useful') {
+          userVotes[pid] = 'true';
+        } else if (v.vote_type === 'fake') {
+          userVotes[pid] = 'false';
+        }
+      });
+
+      const savedPostIds = !savedRes.error && Array.isArray(savedRes.data)
+        ? savedRes.data.map(s => String(s.post_id))
+        : [];
+
+      const likedCommentIds = !commentLikesRes.error && Array.isArray(commentLikesRes.data)
+        ? commentLikesRes.data.map(c => String(c.comment_id))
+        : [];
+
+      return res.status(200).json({
+        success: true,
+        likedPostIds,
+        savedPostIds,
+        likedCommentIds,
+        userVotes
+      });
     }
 
     // 1. CREATE POST
@@ -315,7 +368,7 @@ export default async function handler(req, res) {
 
     // 3. VOTE (LIKE / TRUE / FAKE) ON POST_VOTES COM SEPARAÇÃO DE FACT-CHECK E LIKE
     if (action === 'vote') {
-      const { postId, voteType } = req.body || {};
+      const { postId, voteType, intent } = req.body || {};
       if (!postId || !voteType) return res.status(400).json({ error: 'postId e voteType são obrigatórios.' });
 
       if (!authenticatedUserId) {
@@ -327,6 +380,7 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: 'voteType inválido. Permitidos: like, true, fake.' });
       }
 
+      const normalizedIntent = intent === 'add' || intent === 'remove' ? intent : null;
       let voteActionResult = 'added';
 
       if (normalizedVoteType === 'like') {
@@ -343,7 +397,45 @@ export default async function handler(req, res) {
           return res.status(500).json({ error: fetchLikeErr.message });
         }
 
-        if (existingLike) {
+        if (normalizedIntent === 'remove') {
+          if (existingLike) {
+            const { error: delErr } = await supabaseAdmin
+              .from('post_votes')
+              .delete()
+              .eq('id', existingLike.id);
+
+            if (delErr) {
+              console.error("🚨 [MIRA API Community] Erro ao remover like:", delErr.message);
+              return res.status(500).json({ error: delErr.message });
+            }
+          }
+          voteActionResult = 'removed';
+        } else if (normalizedIntent === 'add') {
+          if (existingLike) {
+            // Idempotente: já existe no banco, NÃO apagar
+            voteActionResult = 'added';
+          } else {
+            const { error: insertErr } = await supabaseAdmin
+              .from('post_votes')
+              .insert({
+                post_id: postId,
+                user_id: authenticatedUserId,
+                vote_type: 'like'
+              });
+
+            if (insertErr) {
+              if (insertErr.code === '23505' || insertErr.message?.includes('unique')) {
+                // Concorrência de clique duplo com intent='add': manter curtido
+                voteActionResult = 'added';
+              } else {
+                console.error("🚨 [MIRA API Community] Erro ao gravar post_vote like:", insertErr.message);
+                return res.status(500).json({ error: insertErr.message });
+              }
+            } else {
+              voteActionResult = 'added';
+            }
+          }
+        } else if (existingLike) {
           const { error: delErr } = await supabaseAdmin
             .from('post_votes')
             .delete()
@@ -404,20 +496,39 @@ export default async function handler(req, res) {
 
         const existingFactVote = existingFactVotes && existingFactVotes.length > 0 ? existingFactVotes[0] : null;
 
-        if (existingFactVote) {
-          const currentType = existingFactVote.vote_type === 'useful' ? 'true' : existingFactVote.vote_type;
-          if (currentType === normalizedVoteType) {
-            // Clicou no mesmo: remover voto
+        if (normalizedIntent === 'remove') {
+          if (existingFactVotes && existingFactVotes.length > 0) {
+            const idsToDelete = existingFactVotes.map(v => v.id);
             const { error: delFactErr } = await supabaseAdmin
               .from('post_votes')
               .delete()
-              .eq('id', existingFactVote.id);
+              .in('id', idsToDelete);
 
             if (delFactErr) {
               console.error("🚨 [MIRA API Community] Erro ao remover voto de facto:", delFactErr.message);
               return res.status(500).json({ error: delFactErr.message });
             }
-            voteActionResult = 'removed';
+          }
+          voteActionResult = 'removed';
+        } else if (existingFactVote) {
+          const currentType = existingFactVote.vote_type === 'useful' ? 'true' : existingFactVote.vote_type;
+          if (currentType === normalizedVoteType) {
+            if (normalizedIntent === 'add') {
+              // Idempotente: manter voto igual sem apagar
+              voteActionResult = 'added';
+            } else {
+              // Clicou no mesmo (modo toggle legado): remover voto
+              const { error: delFactErr } = await supabaseAdmin
+                .from('post_votes')
+                .delete()
+                .eq('id', existingFactVote.id);
+
+              if (delFactErr) {
+                console.error("🚨 [MIRA API Community] Erro ao remover voto de facto:", delFactErr.message);
+                return res.status(500).json({ error: delFactErr.message });
+              }
+              voteActionResult = 'removed';
+            }
           } else {
             // Clicou no oposto (ex: TRUE -> FAKE): alternar voto
             const { error: updateFactErr } = await supabaseAdmin
@@ -452,9 +563,21 @@ export default async function handler(req, res) {
                 .in('vote_type', ['true', 'fake', 'useful'])
                 .maybeSingle();
 
-              if (recheckFact && recheckFact.vote_type === normalizedVoteType) {
-                await supabaseAdmin.from('post_votes').delete().eq('id', recheckFact.id);
-                voteActionResult = 'removed';
+              if (recheckFact) {
+                const recheckType = recheckFact.vote_type === 'useful' ? 'true' : recheckFact.vote_type;
+                if (normalizedIntent === 'add') {
+                  if (recheckType === normalizedVoteType) {
+                    voteActionResult = 'added';
+                  } else {
+                    await supabaseAdmin.from('post_votes').update({ vote_type: normalizedVoteType }).eq('id', recheckFact.id);
+                    voteActionResult = 'switched';
+                  }
+                } else if (recheckType === normalizedVoteType) {
+                  await supabaseAdmin.from('post_votes').delete().eq('id', recheckFact.id);
+                  voteActionResult = 'removed';
+                } else {
+                  return res.status(500).json({ error: insertFactErr.message });
+                }
               } else {
                 return res.status(500).json({ error: insertFactErr.message });
               }
@@ -581,9 +704,67 @@ export default async function handler(req, res) {
         }
       }
 
+      // 🛡️ Estado canónico pós-mutação para reconciliação atómica no cliente
+      let isLiked = normalizedVoteType === 'like' ? voteActionResult !== 'removed' : undefined;
+      let userVote = normalizedVoteType !== 'like'
+        ? (voteActionResult === 'removed' ? null : (normalizedVoteType === 'fake' ? 'false' : 'true'))
+        : undefined;
+      let dynamicLikes;
+      let usefulVotes;
+      let fakeVotes;
+
+      try {
+        const [{ data: postVotesAfter }, { data: postBaseRow }] = await Promise.all([
+          supabaseAdmin
+            .from('post_votes')
+            .select('user_id, vote_type')
+            .eq('post_id', postId),
+          supabaseAdmin
+            .from('posts')
+            .select('likes, likes_count')
+            .eq('id', postId)
+            .maybeSingle()
+        ]);
+
+        if (Array.isArray(postVotesAfter)) {
+          let likeCount = 0;
+          let trueCount = 0;
+          let falseCount = 0;
+          let userHasLike = false;
+          let userCurrentFact = null;
+
+          postVotesAfter.forEach(v => {
+            if (v.vote_type === 'like') {
+              likeCount++;
+              if (v.user_id === authenticatedUserId) userHasLike = true;
+            } else if (v.vote_type === 'true' || v.vote_type === 'useful') {
+              trueCount++;
+              if (v.user_id === authenticatedUserId) userCurrentFact = 'true';
+            } else if (v.vote_type === 'fake') {
+              falseCount++;
+              if (v.user_id === authenticatedUserId) userCurrentFact = 'false';
+            }
+          });
+
+          const baseLikes = postBaseRow?.likes ?? postBaseRow?.likes_count ?? 0;
+          dynamicLikes = baseLikes + likeCount;
+          usefulVotes = trueCount;
+          fakeVotes = falseCount;
+          isLiked = userHasLike;
+          userVote = userCurrentFact;
+        }
+      } catch (reconcileErr) {
+        console.warn('⚠️ [MIRA API Community] Aviso ao ler contadores pós-voto:', reconcileErr?.message || reconcileErr);
+      }
+
       return res.status(200).json({
         success: true,
         action: voteActionResult,
+        isLiked,
+        userVote,
+        totalLikes: dynamicLikes,
+        usefulVotes,
+        fakeVotes,
         pointsEarned,
         reputation: newReputation
       });
@@ -595,20 +776,21 @@ export default async function handler(req, res) {
       if (!postId) return res.status(400).json({ error: 'postId é obrigatório.' });
 
       if (isRemoving) {
-        await supabaseAdmin.from('saved_posts').delete().eq('post_id', postId).eq('user_id', authenticatedUserId);
-        return res.status(200).json({ success: true, action: 'removed' });
+        const { error: delSaveErr } = await supabaseAdmin.from('saved_posts').delete().eq('post_id', postId).eq('user_id', authenticatedUserId);
+        if (delSaveErr) return res.status(500).json({ error: delSaveErr.message });
+        return res.status(200).json({ success: true, action: 'removed', isSaved: false });
       } else {
         const { error: saveErr } = await supabaseAdmin.from('saved_posts').insert({
           post_id: postId,
           user_id: authenticatedUserId
         });
         if (saveErr && (saveErr.code === '23505' || saveErr.message?.includes('unique'))) {
-          await supabaseAdmin.from('saved_posts').delete().eq('post_id', postId).eq('user_id', authenticatedUserId);
-          return res.status(200).json({ success: true, action: 'removed' });
+          // Idempotente: já está guardado, NÃO remover por engano
+          return res.status(200).json({ success: true, action: 'added', isSaved: true });
         } else if (saveErr) {
           return res.status(500).json({ error: saveErr.message });
         }
-        return res.status(200).json({ success: true, action: 'added' });
+        return res.status(200).json({ success: true, action: 'added', isSaved: true });
       }
     }
 
@@ -706,7 +888,8 @@ export default async function handler(req, res) {
 
       let likeAction = 'added';
       if (isRemoving) {
-        await supabaseAdmin.from('comment_likes').delete().eq('comment_id', commentId).eq('user_id', authenticatedUserId);
+        const { error: delLikeErr } = await supabaseAdmin.from('comment_likes').delete().eq('comment_id', commentId).eq('user_id', authenticatedUserId);
+        if (delLikeErr) return res.status(500).json({ error: delLikeErr.message });
         likeAction = 'removed';
       } else {
         const { error: likeErr } = await supabaseAdmin.from('comment_likes').insert({
@@ -714,8 +897,8 @@ export default async function handler(req, res) {
           user_id: authenticatedUserId
         });
         if (likeErr && (likeErr.code === '23505' || likeErr.message?.includes('unique'))) {
-          await supabaseAdmin.from('comment_likes').delete().eq('comment_id', commentId).eq('user_id', authenticatedUserId);
-          likeAction = 'removed';
+          // Idempotente: já está curtido, NÃO apagar em clique duplo
+          likeAction = 'added';
         } else if (likeErr) {
           return res.status(500).json({ error: likeErr.message });
         }

@@ -483,7 +483,10 @@ Quando um utilizador reportar um erro ou dificuldade técnica na app, diagnostic
 `;
 
     const PACK_WORK_FINANCE = `
-[MÓDULO TRABALHO, FINANÇAS & VAGAS]:
+[MÓDULO TRABALHO, FINANÇAS & VAGAS — OE 2026 VIGENTE + OE 2027 APROVADO EM 24/11/2026]:
+- Salário Mínimo Nacional (RMMG):
+  * Vigente hoje (2026, DL 139/2025): 920,00 €/mês Continente (966 € Açores; 980 € Madeira), IAS 2026 = 537,13 €.
+  * Aprovado no OE 2027 (votação final global de 24/11/2026, entra em vigor a 01/01/2027): RMMG sobe para 970,00 €/mês (+50 €, isento de IRS via mínimo de existência de 13.580 €/ano); escalões de IRS atualizados em +3,88% (taxa máxima 48% > 89.995 €); IRS Jovem mantido até aos 35 anos por até 10 anos (100% 1.º ano, 75% 2.º-4.º, 50% 5.º-7.º, 25% 8.º-10.º).
 - Salário Líquido (Conta de Outrem): Ordenado pós-retenção IRS 2026, SS 11%, IRS Jovem (Art. 12.º-B CIRS) e subsídio alimentação: [view:SIMULATORS:salario:Calcular Salário Líquido]
 - Recibos Verdes (Independente): Rendimento líquido pós-SS (70% serviços a 21,4%), retenção IRS, isenção Art. 101.º-B (até 15.000€): [view:SIMULATORS:recibos:Simular Recibos Verdes]
 - Microempresa / Empreendedor: Simulação de IRC PME 12,5%, TSU MOE 33,05%: [view:SIMULATORS:empreendedor:Abrir Simulador Empreendedor]
@@ -493,32 +496,44 @@ Quando um utilizador reportar um erro ou dificuldade técnica na app, diagnostic
 `;
 
     const PACK_IMMIGRATION_VISAS = `
-[MÓDULO VISTOS, AIMA & REGULARIZAÇÃO LEGAL - LEI N.º 62/2026 DE 10 DE SETEMBRO]:
-- Lei n.º 62/2026 em vigor desde 11 de setembro de 2026:
-  1. Revogação Expressa do Deferimento Tácito: O decurso do prazo já NÃO aprova pedidos tacitamente na AIMA. Exige-se sempre decisão formal expressa.
-  2. Prazos Vinculativos da AIMA: 90 dias (prorrogáveis por 30 dias em casos complexos) para concessão de AR; 60 dias para renovações. Após o prazo sem decisão, há mora administrativa que autoriza Intimação Judicial no TAC (Art. 66.º CPTA).
-  3. Fim de Regularizações Pós-Entrada: É mandatório visto consular prévio (D1, D2, D3, D4, D7, D8, Procura de Trabalho 120+60 dias, Via Verde Empresas). Proibida a regularização espontânea de turistas via cursos de curta duração ou filiação sem visto consular prévio.
-  4. Afastamento e Dever de Abandono: A antiga NAV deu lugar ao Dever de Abandono (prazo de 10 a 20 dias para saída voluntária). O limite de retenção em Centro de Instalação Temporária (CIT) subiu para 180 dias (prorrogável por mais 180 dias em caso de recusa de cooperação), com interdição de reentrada no Espaço Schengen por até 5 anos.
-  5. Flexibilidade Laboral: Quem já tem AR de trabalho subordinado válida pode mudar de empregador apenas comunicando digitalmente à AIMA, sem emissão de novo título.
-- DISTINÇÃO ESSENCIAL: PERMANÊNCIA IRREGULAR vs. PERMANÊNCIA ILEGAL:
-  * Permanência Irregular (Sobrestadia Administrativa): Ocorre quando o imigrante entrou com visto válido ou dispensa de visto (ex: turista 90 dias, visto temporário ou título caducado sem renovação a tempo), mas excedeu o prazo autorizado sem ter processo formal pendente. IMPLICAÇÕES: É uma contraordenação administrativa punível com coima graduada (Art. 192.º da Lei 23/2007). Não constitui crime. O cidadão é notificado com o Dever de Abandono (10 a 20 dias) ou pode tentar regularização caso preencha requisitos legais extraordinários.
-  * Permanência Ilegal (Clandestinidade, Fraude ou Incumprimento de Afastamento): Ocorre quando houve entrada clandestina (sem controlo de fronteiras), uso de documentos/vistos falsos ou permanência após notificação formal de expulsão/ordem coerciva de afastamento. IMPLICAÇÕES: Sanções severas, risco imediato de detenção em Centro de Instalação Temporária (CIT) até 180 dias (prorrogável por mais 180 dias), processo de expulsão coerciva com interdição de entrada em Portugal e no Espaço Schengen por até 5 anos, e responsabilidade penal em caso de falsificação de documentos (Art. 256.º do Código Penal).
-- Reagrupamento Familiar (Art. 98.º a 108.º Lei 23/2007): Exige 2 anos de residência legal do titular (salvo para filhos menores), meios de subsistência (Portaria 1563/2007: 100% titular 920€ + 50% cônjuge 460€ + 30% filho 276€), contrato arrendamento AT e certidões apostiladas.
+[MÓDULO VISTOS, AIMA, NACIONALIDADE & REGULARIZAÇÃO — ATUALIZAÇÃO NOVEMBRO 2026]:
+A) LEI DE ESTRANGEIROS (LEI N.º 61/2025 + LEI N.º 62/2026 DE 10 DE SETEMBRO, EM VIGOR DESDE 11/09/2026):
+  1. Revogação Expressa do Deferimento Tácito (Art. 82.º, n.º 7): O decurso do prazo já NÃO aprova pedidos tacitamente na AIMA. Exige-se sempre decisão formal expressa.
+  2. Prazos Vinculativos da AIMA: 90 dias (prorrogáveis por 30 dias em casos complexos fundamentados) para concessão de AR; 60 dias para renovações. Após o prazo sem decisão, há mora administrativa recorrível por Intimação Judicial no TAC (Art. 66.º CPTA).
+  3. Fim Definitivo de Regularizações Pós-Entrada: Manifestação de Interesse extinta (DL 37-A/2024 + Lei 61/2025 + Lei 62/2026); encerradas também as vias internas por estudos/cursos ou filiação sem visto consular prévio. É mandatório visto consular prévio (D1, D2, D3, D4, D7, D8, Procura de Trabalho Qualificado, Via Verde Empresas).
+  4. Visto de Procura de Trabalho (Lei 61/2025): Reconfigurado com foco em perfis técnicos especializados / altamente qualificados; validade inicial de 120 dias com agendamento prévio na AIMA; se expirar sem contrato/atividade, obrigação de saída e carência de 1 ano para novo pedido.
+  5. Indeferimento e Prazos de Abandono Voluntário: Decisão de indeferimento acumula notificação de saída com prazo de 20 a 30 dias (Art. 138.º, n.º 1 Lei 23/2007); em procedimento de afastamento coercivo o prazo é de 10 a 20 dias (Art. 160.º, n.º 1). Retenção em CIT até 180 dias (prorrogável por mais 180 dias) é medida cautelar excecional em processos de afastamento com risco comprovado de fuga ou recusa de cooperação, com interdição Schengen até 5 anos.
+  6. Flexibilidade Laboral: Titulares de AR de trabalho subordinado válida podem mudar de empregador mediante simples comunicação digital à AIMA, sem emissão imediata de novo cartão físico.
+  7. Reagrupamento Familiar (Art. 98.º a 108.º Lei 23/2007 + Lei 61/2025): Regra geral exige 2 anos de residência legal do titular, com exceções mais céleres para filhos menores/incapazes a cargo e prazos reduzidos/imediatos para alta qualificação, docência, investigação e coabitação prévia. Exige alojamento condigno registado na AT, meios de subsistência próprios sem apoios sociais (Portaria 1563/2007: 100% titular 920€ [970€ em 2027] + 50% cônjuge + 30% filho) e certidões apostiladas.
+B) RENOVAÇÕES AIMA & FIM DAS PRORROGAÇÕES AUTOMÁTICAS (NOVEMBRO 2026):
+  - NÃO existem novos decretos-lei de prorrogação automática em massa (DL 85-B/2025 e a tolerância até 15/04/2026 para títulos caducados até 30/06/2025 expiraram totalmente).
+  - Aplica-se o Artigo 63.º do Decreto Regulamentar n.º 84/2007: validade de até 6 meses após caducidade, devendo o titular submeter o pedido no Portal das Renovações (portal-renovacoes.aima.gov.pt) assim que o lote do mês abrir e circular em Portugal sempre com o cartão caducado + comprovativo oficial pago com QR Code (eficácia estritamente territorial em Portugal).
+C) LEI DA NACIONALIDADE — LEI ORGÂNICA N.º 1/2026 (PUBLICADA A 18/05/2026, EM VIGOR DESDE 19/05/2026):
+  - Naturalização por Residência Legal: 7 ANOS para cidadãos da CPLP (inclui Brasil, Angola, Cabo Verde, etc.) e cidadãos da União Europeia; 10 ANOS para restantes nacionalidades. O prazo conta a partir da emissão efetiva do título de residência legal (não retroage à data de protocolos de manifestações de interesse extintas).
+  - Direito Transitório: Processos já pendentes no IRN antes de 19/05/2026 continuam a ser avaliados pela lei anterior (5 anos).
+  - Novos Requisitos de Integração: Prova de língua portuguesa (A2; CPLP isenta de exame de língua) + prova de conhecimentos de história, cultura, símbolos nacionais e direitos/deveres fundamentais + declaração solene de adesão ao Estado de direito democrático.
+  - Filhos de Estrangeiros Nascidos em Portugal: Nascidos APÓS 19/05/2026 exigem 5 ANOS de residência legal de pelo menos um progenitor à data do nascimento (nascidos ANTES de 19/05/2026: 1 ano, Lei 2/2020).
+  - Netos, Bisnetos e Sefarditas: Netos passam a cumprir requisitos reforçados de integração cultural/linguística e declaração solene; prevista via para bisnetos com residência legal (5 anos); regime especial para descendentes de judeus sefarditas foi REVOGADO pela Lei Orgânica n.º 1/2026 (exceto pendentes pré-19/05/2026).
+  - Pedidos de nacionalidade correm exclusivamente no IRN (nacionalidade.justica.gov.pt), nunca na AIMA.
+D) DISTINÇÃO ESSENCIAL: PERMANÊNCIA IRREGULAR vs. INFRAÇÕES GRAVES / PERMANÊNCIA ILEGAL:
+  * Permanência Irregular (Sobrestadia Administrativa): Entrada legal que excedeu o prazo (turista 90 dias, visto ou título caducado sem renovação). É contraordenação administrativa punível com coima (Art. 192.º Lei 23/2007), NÃO constitui crime e não gera detenção automática em CIT. Prazos de saída voluntária: 20-30 dias após indeferimento (Art. 138.º, n.º 1) ou 10-20 dias em procedimento de afastamento (Art. 160.º, n.º 1).
+  * Permanência Ilegal / Infrações Graves: Entrada clandestina, fraude documental (CRIME punível com prisão, Art. 256.º CP) ou incumprimento de ordem coerciva de afastamento. Sujeita a retenção cautelar em CIT até 180 dias (+180 dias em recusa de cooperação) e interdição Schengen até 5 anos.
 - Simulador Requisitos AIMA & SS: [view:SIMULATORS:aima_ss:Verificar Requisitos AIMA & SS]
-- Minutas Oficiais: [view:DOCUMENT_ASSISTANT:Gerar Minuta em PDF]
+- Minutas Oficiais & Cidadania: [view:DOCUMENT_ASSISTANT:Gerar Minuta em PDF]
 `;
 
     const PACK_EDUCATION_EQUIVALENCE = `
 [MÓDULO EDUCAÇÃO, DGES & FORMAÇÃO]:
-- Visto D4 / Residência Estudante (Art. 91.º): Exige carta de aceitação/matrícula, meios subsistência e alojamento. Permite trabalhar legalmente comunicando à AIMA com contrato/início atividade + NIF/NISS.
+- Visto D4 / Residência Estudante (Art. 91.º + Lei n.º 62/2026): É OBRIGATÓRIO visto consular D4 prévio no país de origem (extinta a regularização interna de turistas via matrícula/cursos). Exige carta de aceitação/matrícula, meios de subsistência e alojamento. Titulares de AR de estudante podem trabalhar legalmente comunicando à AIMA com contrato/início atividade + NIF/NISS (Art. 97.º).
 - Reconhecimento de Diplomas DGES: Processo de equivalência de graus académicos estrangeiros perante universidades/DGES.
-- Catálogo de Cursos Oficiais (DGES + IEFP + PLA): [view:LEARNING:Ver Cursos e Equivalências DGES]
+- Catálogo de Cursos Oficiais (174+ DGES + IEFP + PLA): [view:LEARNING:Ver Cursos e Equivalências DGES]
 `;
 
     const PACK_HOUSING = `
-[MÓDULO HABITAÇÃO, ARRENDAMENTO & CUSTO DE VIDA]:
-- Arrendamento Legal: Contrato registado na AT (Finanças), recibos eletrónicos, caução máxima legal (Art. 1076.º C. Civil).
-- Proteção à Habitação: Taxa de esforço (máx 35%): [view:SIMULATORS:habitacao:Simular Taxa de Esforço Habitação]
+[MÓDULO HABITAÇÃO, ARRENDAMENTO & CUSTO DE VIDA — ATUALIZAÇÃO OE 2027]:
+- Arrendamento Legal: Contrato registado na AT (Finanças), recibos eletrónicos, caução máxima legal de 2 rendas e antecipação máxima de 2 rendas por acordo escrito (Art. 1076.º C. Civil, Lei n.º 24-D/2022).
+- Atualização Fiscal OE 2027 (aprovado 24/11/2026, vigorando em 01/01/2027): Revogada a taxa reduzida especial de IRS de 10% para senhorios em rendas moderadas até 2.300 €, voltando os rendimentos prediais às regras gerais ou englobamento.
+- Proteção à Habitação: Taxa de esforço (máx 35% BdP): [view:SIMULATORS:habitacao:Simular Taxa de Esforço Habitação]
 - Custo de Vida nos 20 Distritos: Comparador interativo de rendas e despesas: [view:SIMULATORS:custo_vida:Comparar Custo de Vida]
 - Declaração de Alojamento / Termo de Residência da Junta: [view:DOCUMENT_ASSISTANT:Gerar Minuta em PDF]
 `;
@@ -541,12 +556,12 @@ Quando um utilizador reportar um erro ou dificuldade técnica na app, diagnostic
             addedKeys.add('IDENTIFICATION');
         }
 
-        if (/trabalh|empreg|salário|salario|recibo|irs|desconto|vaga|empresa|pcd|contrato|ordenado|líquido|liquido|patronal/.test(fullScopeText)) {
+        if (/trabalh|empreg|salário|salario|recibo|irs|desconto|vaga|empresa|pcd|contrato|ordenado|líquido|liquido|patronal|orçamento|orcamento|oe\s*2027|2027|970|rmmg|ias/.test(fullScopeText)) {
             selectedPacks.push(PACK_WORK_FINANCE);
             addedKeys.add('WORK_FINANCE');
         }
 
-        if (/visto|aima|residência|residencia|turista|regulariz|artigo|art\.|família|familia|esposa|marido|cônjuge|conjuge|filho|reagrup|cplp|manifestação|manifestacao|portaria/.test(fullScopeText)) {
+        if (/visto|aima|residência|residencia|turista|regulariz|artigo|art\.|família|familia|esposa|marido|cônjuge|conjuge|filho|reagrup|cplp|manifestação|manifestacao|portaria|nacionalidad|cidadania|citizenship|irn|sefardit|neto|bisneto|renov|prorrog|caducad|expirad|61\/2025|62\/2026|1\/2026/.test(fullScopeText)) {
             selectedPacks.push(PACK_IMMIGRATION_VISAS);
             addedKeys.add('IMMIGRATION_VISAS');
         }
@@ -627,7 +642,7 @@ Quando um utilizador reportar um erro ou dificuldade técnica na app, diagnostic
      [view:HOME:Ver Linha de Metro da Integração]
 
 5. 🛡️ HUMAN-IN-THE-LOOP & RIGOR LEGAL:
-   - Baseia-te na legislação portuguesa vigente (Lei 23/2007 atualizada, OE 2026, IRS 2026, RMMG 920€). Lembra que a Manifestação de Interesse foi extinta e exige-se visto consular prévio.
+   - Baseia-te na legislação portuguesa atualizada até novembro de 2026: Lei 23/2007 atualizada pelas Leis n.º 61/2025 e n.º 62/2026 (em vigor desde 11/09/2026), Lei da Nacionalidade atualizada pela Lei Orgânica n.º 1/2026 (7 anos CPLP/UE, 10 anos outros, filhos nascidos em PT após 19/05/2026 = 5 anos residência legal de um progenitor, fim do regime sefardita), fim das prorrogações automáticas AIMA (regra 6 meses Art. 63.º DR 84/2007 + Portal das Renovações), RMMG 2026 = 920€ e OE 2027 aprovado a 24/11/2026 (RMMG 970€ e escalões IRS +3,88% a partir de 01/01/2027). Lembra que a Manifestação de Interesse foi extinta e exige-se visto consular prévio.
    - Para processos complexos, recusas da AIMA ou pedidos de consultoria jurídica individualizada, orienta para os centros públicos gratuitos oficiais (CNAIM / CLAIM / Balcões AIMA) com [view:LOCAL_SERVICES:Ver Centros de Apoio CNAIM / CLAIM] ou para a Ordem dos Advogados (oa.pt).
 
 6. 🗣️ TOM E REQUISITO DE SAÍDA MANDATÓRIO:
@@ -676,7 +691,7 @@ ${userProfileBlock}
    - Valid targets: SIMULATORS (salario, recibos, habitacao, custo_vida, aima_ss, empreendedor), DOCUMENTS (irs), DOCUMENT_ASSISTANT, JOBS, LEARNING, LOCAL_SERVICES, DASHBOARD.
 
 5. 🛡️ HUMAN-IN-THE-LOOP & LEGAL ACCURACY:
-   - Base all answers on 2026 Portuguese legislation (RMMG €920, Expression of Interest abolished, consular visa required). Refer complex legal matters to official free CNAIM/CLAIM centers via [view:LOCAL_SERVICES:View CNAIM/CLAIM Support Centers].
+   - Base all answers on Portuguese legislation updated through November 2026: Immigration Law 23/2007 as amended by Laws 61/2025 & 62/2026 (Expression of Interest abolished, consular visa strictly required, no tacit approval), Nationality Organic Law 1/2026 (7 years CPLP/EU, 10 years others, children born in PT after 19/05/2026 require 5 years legal residence by one parent, Sephardic route abolished), end of automatic AIMA extensions (Art. 63 DR 84/2007 6-month rule + Portal das Renovações), 2026 RMMG €920 & 2027 State Budget approved Nov 24, 2026 (RMMG €970 & IRS brackets +3.88% from Jan 1, 2027). Refer complex legal matters to official free CNAIM/CLAIM centers via [view:LOCAL_SERVICES:View CNAIM/CLAIM Support Centers].
 
 6. 🗣️ TONE & MANDATORY OUTPUT LANGUAGE:
    - MANDATORY OUTPUT LANGUAGE: You MUST generate the final user-facing response EXCLUSIVELY in English. Do not answer in Portuguese, Spanish, French, or any other language.
@@ -714,8 +729,8 @@ ${userProfileBlock}
    - Arrivée/Visa ➡️ NIF ➡️ NISS ➡️ SNS (Santé) ➡️ Emploi ➡️ Titre de Séjour (AIMA).
 4. ⚡ ACTION ET CONNEXION AUX MODULES :
    - Terminez toujours par une recommandation concrète avec un bouton d'action [view:VIEW_TYPE:SUBTAB:Texte] ou [view:VIEW_TYPE:Texte].
-5. 🛡️ HUMAN-IN-THE-LOOP ET LÉGISLATION 2026 :
-   - Référez vers les centres d'aide officiels gratuits CNAIM/CLAIM avec [view:LOCAL_SERVICES:Voir les Centres d'Aide CNAIM / CLAIM].
+5. 🛡️ HUMAN-IN-THE-LOOP ET LÉGISLATION NOVEMBRE 2026 :
+   - Fondez vos réponses sur le droit portugais à jour (novembre 2026) : Lois 61/2025 et 62/2026 (visa consulaire obligatoire, fin de l'accord tacite, délais AIMA 90j/60j), Loi Organique 1/2026 sur la Nationalité (7 ans CPLP/UE, 10 ans autres, enfants nés au PT après 19/05/2026 = 5 ans de séjour légal d'un parent, fin du régime séfarade), fin des prolongations automatiques AIMA (règle des 6 mois Art. 63 DR 84/2007 + Portal das Renovações), SMIC 2026 = 920€ et Budget 2027 approuvé le 24/11/2026 (SMIC 970€ et tranches IRS +3,88% dès le 01/01/2027). Référez vers les centres d'aide officiels gratuits CNAIM/CLAIM avec [view:LOCAL_SERVICES:Voir les Centres d'Aide CNAIM / CLAIM].
 6. 🗣️ TON ET EXIGENCE LINGUISTIQUE DE SORTIE MANDATAIRE :
    - MANDATORY OUTPUT LANGUAGE : Vous DEVEZ générer la réponse finale destinée à l'utilisateur EXCLUSIVEMENT en Français. Ne répondez pas en portugais, anglais ou espagnol.
    - Le contexte interne, les bases de connaissances et l'historique peuvent être rédigés dans d'autres langues, mais la réponse finale DOIT être 100% en Français.
@@ -750,8 +765,8 @@ ${userProfileBlock}
    - Llegada/Visado ➡️ NIF ➡️ NISS ➡️ SNS (Salud) ➡️ Empleo ➡️ Residencia (AIMA).
 4. ⚡ ORIENTACIÓN A LA ACCIÓN Y MÓDULOS:
    - Finaliza siempre con un próximo paso concreto y botones de acción [view:VIEW_TYPE:SUBTAB:Texto] o [view:VIEW_TYPE:Texto].
-5. 🛡️ HUMAN-IN-THE-LOOP Y LEYES 2026:
-   - Remite a centros oficiales gratuitos CNAIM/CLAIM con [view:LOCAL_SERVICES:Ver Centros Oficiales CNAIM / CLAIM].
+5. 🛡️ HUMAN-IN-THE-LOOP Y LEGISLACIÓN NOVIEMBRE 2026:
+   - Basa tus respuestas en la legislación portuguesa vigente hasta noviembre de 2026: Leyes 61/2025 y 62/2026 (visado consular obligatorio, fin del silencio positivo, plazos AIMA 90d/60d), Ley Orgánica 1/2026 de Nacionalidad (7 años CPLP/UE, 10 años otros, hijos nacidos en PT tras 19/05/2026 = 5 años de residencia legal de un progenitor, fin del régimen sefardí), fin de prórrogas automáticas AIMA (regla de 6 meses Art. 63 DR 84/2007 + Portal das Renovações), RMMG 2026 = 920€ y Presupuesto OE 2027 aprobado el 24/11/2026 (RMMG 970€ y tramos IRS +3,88% desde 01/01/2027). Remite a centros oficiales gratuitos CNAIM/CLAIM con [view:LOCAL_SERVICES:Ver Centros Oficiales CNAIM / CLAIM].
 6. 🗣️ TONO Y REQUISITO MANDATORIO DE IDIOMA DE SALIDA:
    - MANDATORY OUTPUT LANGUAGE: DEBES generar la respuesta final dirigida al usuario EXCLUSIVAMENTE en Español. No respondas en portugués, inglés o francés.
    - El contexto interno, bases de conocimiento y el historial pueden estar en otros idiomas, pero la respuesta final DEBE ser 100% en Español.

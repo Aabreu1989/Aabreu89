@@ -54,6 +54,12 @@ async function callCommunityGateway(action: string, payload: any, userId?: strin
   return data;
 }
 
+function normalizeUserVote(raw: any): 'true' | 'false' | undefined {
+  if (raw === 'true' || raw === 'useful') return 'true';
+  if (raw === 'false' || raw === 'fake') return 'false';
+  return undefined;
+}
+
 export const communityService = {
   
   /**
@@ -157,10 +163,11 @@ export const communityService = {
    */
   fetchPostById: async (postId: string, _userId?: string): Promise<Post | null> => {
     try {
+      const activeUserId = _userId || (await supabase.auth.getSession().catch(() => ({ data: { session: null } }))).data.session?.user?.id || null;
       const [feedResult, baselineResult] = await Promise.all([
         supabase.rpc('get_sovereign_community_post_by_id_v25', {
           p_post_id: postId,
-          p_user_id: null
+          p_user_id: activeUserId
         }),
         supabase.from('posts').select('id, likes, likes_count').eq('id', postId).maybeSingle()
       ]);
@@ -255,9 +262,9 @@ export const communityService = {
       tags: row.tags || [],
       isFraudWarning: row.validation_status === 'fraud',
       urgency: row.urgency || 0,
-      isLikedByUser: row.is_liked_by_user || false,
-      isSaved: row.is_saved_by_user || false,
-      userVote: row.user_vote
+      isLikedByUser: !!row.is_liked_by_user,
+      isSaved: !!row.is_saved_by_user,
+      userVote: normalizeUserVote(row.user_vote)
     } as Post;
   },
 
@@ -396,17 +403,66 @@ export const communityService = {
   },
 
   /**
+   * 🛡️ LEITURA CANÓNICA DAS INTERAÇÕES DO UTILIZADOR (Via Gateway /api/community, imune a RLS)
+   */
+  fetchMyInteractions: async (userId?: string): Promise<{
+    likedPostIds: Set<string>;
+    savedPostIds: Set<string>;
+    likedCommentIds: Set<string>;
+    userVotes: Record<string, 'true' | 'false'>;
+  } | null> => {
+    try {
+      let activeUserId = userId;
+      if (!activeUserId) {
+        const sessionRes = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+        activeUserId = sessionRes.data.session?.user?.id;
+      }
+      if (!activeUserId) return null;
+
+      const data = await callCommunityGateway('get_my_interactions', {}, activeUserId);
+      if (!data?.success) return null;
+
+      const normalizedVotes: Record<string, 'true' | 'false'> = {};
+      if (data.userVotes && typeof data.userVotes === 'object') {
+        Object.entries(data.userVotes).forEach(([pid, v]) => {
+          const nv = normalizeUserVote(v);
+          if (nv) normalizedVotes[String(pid)] = nv;
+        });
+      }
+
+      return {
+        likedPostIds: new Set((data.likedPostIds || []).map(String)),
+        savedPostIds: new Set((data.savedPostIds || []).map(String)),
+        likedCommentIds: new Set((data.likedCommentIds || []).map(String)),
+        userVotes: normalizedVotes
+      };
+    } catch (err: any) {
+      console.warn('⚠️ [MIRA Community] Falha ao buscar interações via gateway:', err?.message || err);
+      return null;
+    }
+  },
+
+  /**
    * 📊 MUTAÇÃO DE INTERAÇÃO / VOTO (Via Gateway Soberano -> post_votes)
    */
-  vote: async (postId: string, userId?: string, voteType: 'like' | 'true' | 'fake' | 'useful' = 'like') => {
+  vote: async (
+    postId: string,
+    userId?: string,
+    voteType: 'like' | 'true' | 'fake' | 'useful' = 'like',
+    intent?: 'add' | 'remove'
+  ) => {
     let activeUserId = userId;
     if (!activeUserId) {
       const sessionRes = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
       activeUserId = sessionRes.data.session?.user?.id;
     }
     const normalizedVoteType = voteType === 'useful' ? 'true' : voteType;
-    console.log(`⚡ [MIRA DB] Interação ${normalizedVoteType} de User ${activeUserId} no Post ${postId}`);
-    return callCommunityGateway('vote', { postId, voteType: normalizedVoteType }, activeUserId);
+    console.log(`⚡ [MIRA DB] Interação ${normalizedVoteType}${intent ? ` (${intent})` : ''} de User ${activeUserId} no Post ${postId}`);
+    return callCommunityGateway(
+      'vote',
+      { postId, voteType: normalizedVoteType, ...(intent ? { intent } : {}) },
+      activeUserId
+    );
   },
 
   voteOrLike: async (postId: string, userId: string, voteType: 'like' | 'useful' | 'fake' = 'like') => {
@@ -516,6 +572,151 @@ export const communityService = {
 };
 
 export const DEFAULT_FALLBACK_POSTS: Post[] = [
+  // ── POSTS LEGISLATIVOS ATUALIZAÇÃO NOVEMBRO 2026 — inseridos em 29/11/2026 ──
+  {
+    id: 'b4e92a11-7c3d-4f82-9a14-2e6f5c801101',
+    authorId: '4b204c07-de01-475b-8da9-7bdc348937ea',
+    authorName: 'Clara Almeida',
+    authorAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&q=80',
+    authorIsVerified: true,
+    title: 'nacionalidade subiu mesmo para 7 e 10 anos — tira-teimas rápido',
+    content: 'pessoal, ainda há muita gente confusa nos comentários sobre a nacionalidade, então resumi o que está a valer de verdade desde maio (Lei Orgânica 1/2026):\n\n• CPLP (Brasil, Angola, Cabo Verde, etc.) e UE: agora são 7 anos de residência legal\n• resto do mundo: passou para 10 anos\n• o relógio só conta a partir da emissão do cartão de residência (já não conta aquele tempo todo de espera da antiga manifestação)\n• além do português (CPLP continua isenta do exame de língua), agora pedem também noções de história, cultura, direitos/deveres e uma declaração solene\n• a via especial dos sefarditas foi mesmo revogada\n\nrespirem fundo quem já tinha dado entrada antes de 19 de maio de 2026: os processos que já estavam pendentes no IRN continuam a ser avaliados pela regra antiga dos 5 anos!\n\ne lembrem-se: nacionalidade é sempre no IRN (nacionalidade.justica.gov.pt), nunca na AIMA',
+    category: 'Residência & Vistos',
+    backgroundImage: 'https://images.unsplash.com/photo-1555881400-74d7acaacd8b?w=800&q=80',
+    tags: ['nacionalidade', 'lei 1/2026', 'CPLP', 'IRN'],
+    isVerified: true,
+    isFraudWarning: false,
+    validationStatus: 'validated',
+    timestamp: '2026-11-29T10:15:00.000Z',
+    likes: 0,
+    usefulVotes: 0,
+    fakeVotes: 0,
+    reviewVotes: 0,
+    reports: 0,
+    urgency: 1,
+    comments: [],
+    nobelScore: 1180
+  },
+  {
+    id: 'c7a31d44-9b18-4e65-8d22-5a9c1f302202',
+    authorId: 'ae84be4c-1420-4439-8d4c-48f4c1dbb1aa',
+    authorName: 'Ricardo "O Guia"',
+    authorAvatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=400&h=400&fit=crop',
+    authorIsVerified: true,
+    title: 'atenção malta: acabaram as prorrogações automáticas da AIMA!',
+    content: 'vi um colega esta semana a ter problemas no banco porque achava que o cartão vencido ainda estava "prorrogado por decreto". já não está, malta!\n\nas prorrogações automáticas em massa acabaram de vez (aquela tolerância antiga até abril já expirou há meses). agora vale a regra normal da lei:\n\n1. o cartão vencido só tem margem de até 6 meses SE vocês submeterem a renovação nesse prazo\n2. mal abra o mês da vossa caducidade no Portal das Renovações (portal-renovacoes.aima.gov.pt), entrem logo, confiram se o NIF está certinho e paguem a taxa\n3. andem sempre com o cartão vencido + o comprovativo oficial pago com QR Code (atenção: esse papel só protege cá dentro em Portugal, não serve para viajar no espaço Schengen)\n\nnão deixem para o último mês porque sem o recibo pago podem bloquear conta bancária ou contrato de trabalho',
+    category: 'Residência & Vistos',
+    backgroundImage: 'https://images.unsplash.com/photo-1450101499163-c8848c66ca85?w=800&q=80',
+    tags: ['AIMA', 'renovação', 'título caducado', 'portal renovações'],
+    isVerified: true,
+    isFraudWarning: false,
+    validationStatus: 'validated',
+    timestamp: '2026-11-29T10:45:00.000Z',
+    likes: 0,
+    usefulVotes: 0,
+    fakeVotes: 0,
+    reviewVotes: 0,
+    reports: 0,
+    urgency: 1,
+    comments: [],
+    nobelScore: 1170
+  },
+  {
+    id: 'd9f48e55-2a6c-4b91-b310-8c4e7d203303',
+    authorId: '66bbab9c-1c05-4883-abb0-c5a968600a65',
+    authorName: 'Gabriel Santos',
+    authorAvatar: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150&q=80',
+    authorIsVerified: true,
+    title: 'boa notícia no OE 2027: salário mínimo vai para 970€ em janeiro',
+    content: 'para quem não acompanhou o Parlamento esta semana: o Orçamento do Estado para 2027 foi aprovado dia 24 de novembro e entra em vigor já a 1 de janeiro!\n\no que interessa mesmo no nosso dia a dia:\n💶 salário mínimo nacional sobe 50€ — passa de 920€ para 970€ brutos por mês (14 meses)\n🧾 quem ganha o mínimo continua totalmente isento de IRS (o mínimo de existência sobe para 13.580€/ano)\n📉 os escalões do IRS sobem 3,88%, o que ajuda a não comer o aumento todo em imposto\n🎓 o IRS Jovem continua ativo até aos 35 anos (até 10 anos de descontos: 100% no 1.º ano, 75% do 2.º ao 4.º, 50% do 5.º ao 7.º e 25% do 8.º ao 10.º)\n\ndica extra: quem vai dar entrada em visto D7, D8 ou reagrupamento já em 2027, lembrem-se que a base dos meios de subsistência acompanha os 970€!',
+    category: 'Finanças & Impostos',
+    backgroundImage: 'https://images.unsplash.com/photo-1554224155-6726b3ff858f?w=800&q=80',
+    tags: ['OE 2027', 'salário mínimo', '970 euros', 'IRS Jovem'],
+    isVerified: true,
+    isFraudWarning: false,
+    validationStatus: 'validated',
+    timestamp: '2026-11-29T11:10:00.000Z',
+    likes: 0,
+    usefulVotes: 0,
+    fakeVotes: 0,
+    reviewVotes: 0,
+    reports: 0,
+    urgency: 0,
+    comments: [],
+    nobelScore: 1160
+  },
+  {
+    id: 'e2b65c78-4f19-4a33-9e41-3b7d9a104404',
+    authorId: 'e326c1ec-b4cc-4910-98e5-8935b46a15e7',
+    authorName: 'Mariana Costa',
+    authorAvatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&q=80',
+    authorIsVerified: true,
+    title: 'bebé nascido em Portugal: mudou de 1 ano para 5 anos — confiram a data!',
+    content: 'mães e pais aqui da comunidade, muita atenção a isto porque quase ninguém está a explicar direito:\n\na regra da nacionalidade para filhos de estrangeiros nascidos em Portugal depende da DATA DE NASCIMENTO do bebé:\n\n👶 nasceu ANTES de 19 de maio de 2026 → vale a regra antiga (basta 1 ano de residência legal de um dos pais na data do nascimento)\n👶 nasceu A PARTIR de 19 de maio de 2026 → vale a nova Lei 1/2026 (agora exige 5 anos de residência legal de um dos pais)\n\nimportante: mesmo que ainda não tenham os 5 anos para a nacionalidade, registar o bebé no IRN nos primeiros 20 dias continua a ser obrigatório e gratuito — toda a criança nascida cá tem direito à certidão de nascimento portuguesa e ao SNS!',
+    category: 'Direitos & Apoio Social',
+    backgroundImage: 'https://images.unsplash.com/photo-1519689680058-324335c77eba?w=800&q=80',
+    tags: ['filhos', 'nacionalidade', 'lei 1/2026', 'IRN', 'família'],
+    isVerified: true,
+    isFraudWarning: false,
+    validationStatus: 'validated',
+    timestamp: '2026-11-29T11:35:00.000Z',
+    likes: 0,
+    usefulVotes: 0,
+    fakeVotes: 0,
+    reviewVotes: 0,
+    reports: 0,
+    urgency: 1,
+    comments: [],
+    nobelScore: 1150
+  },
+  {
+    id: 'f5c82b90-6d24-4c71-8f52-9e1a4c605505',
+    authorId: '267c2a83-40e6-4cb8-86a6-b7ed32d31ca2',
+    authorName: 'Lucas Silva',
+    authorAvatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&q=80',
+    authorIsVerified: true,
+    title: 'para quem tem família a querer vir: visto de procura e reagrupamento apertaram',
+    content: 'tenho um primo a planear vir do Brasil e quando fomos ver as regras novas (Leis 61/2025 e 62/2026) vimos que mudou bastante coisa que ainda aparece desatualizada no YouTube:\n\n1. visto de procura de trabalho: ficou muito mais virado para perfis técnicos especializados / altamente qualificados. são 120 dias com agendamento na AIMA — e se o prazo acabar sem contrato, tem mesmo de sair e esperar 1 ano inteiro para poder pedir outro\n2. reagrupamento familiar: a regra geral agora exige 2 anos de residência legal do titular (com exceções mais rápidas para filhos menores/incapazes a cargo e para quem tem visto altamente qualificado, docência ou investigação)\n3. uma coisa boa para quem já tem AR de trabalho válida cá: se mudarem de patrão, já não precisam de emitir cartão novo na hora — basta comunicar digitalmente à AIMA!\n\npesquisem bem antes de comprar passagem ou pagar "consultores" que ainda vendem regras de 2023',
+    category: 'Emprego e Formação',
+    backgroundImage: 'https://images.unsplash.com/photo-1521791136064-7986c2920216?w=800&q=80',
+    tags: ['visto procura de trabalho', 'reagrupamento', 'lei 61/2025', 'lei 62/2026', 'trabalho'],
+    isVerified: true,
+    isFraudWarning: false,
+    validationStatus: 'validated',
+    timestamp: '2026-11-29T12:05:00.000Z',
+    likes: 0,
+    usefulVotes: 0,
+    fakeVotes: 0,
+    reviewVotes: 0,
+    reports: 0,
+    urgency: 0,
+    comments: [],
+    nobelScore: 1140
+  },
+  {
+    id: 'a8d14f23-8e41-4d58-a673-1c5b8e906606',
+    authorId: '70b7679d-b809-48df-b7c7-bf0906e4caf5',
+    authorName: 'Amanda Abreu',
+    authorAvatar: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=400&h=400&fit=crop',
+    authorIsVerified: true,
+    title: 'arrendamento no OE 2027 e alerta sobre visto de estudante',
+    content: 'dois avisos importantes de final de ano para ninguém cair em surpresas:\n\n🏠 arrendamento (OE 2027): foi revogada aquela taxa especial de 10% de IRS para senhorios em rendas até 2.300€. fiquem atentos nas renovações de contrato — mas lembrem-se que a lei continua a proteger-vos: a caução máxima legal são 2 rendas e antecipação máxima de 2 rendas (Art. 1076.º Código Civil), e o contrato TEM de estar registado nas Finanças com recibo eletrónico!\n\n🎓 estudantes: reforçando porque ainda vejo anúncios enganosos por aí — já não existe regularização cá dentro entrando como turista e fazendo matrícula. para estudar precisa de Visto D4 tirado no consulado antes de viajar. quem já tem AR de estudante válida continua a poder trabalhar legalmente, só avisando a AIMA e tendo NIF + NISS\n\nse virem algum anúncio suspeito ou esquema de morada falsa, denunciem aqui na comunidade!',
+    category: 'Habitação & Casa',
+    backgroundImage: 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=800&q=80',
+    tags: ['arrendamento', 'OE 2027', 'estudante', 'visto D4', 'habitação'],
+    isVerified: true,
+    isFraudWarning: false,
+    validationStatus: 'validated',
+    timestamp: '2026-11-29T12:30:00.000Z',
+    likes: 0,
+    usefulVotes: 0,
+    fakeVotes: 0,
+    reviewVotes: 0,
+    reports: 0,
+    urgency: 0,
+    comments: [],
+    nobelScore: 1130
+  },
   // ── POSTS LEGISLATIVOS LEI N.º 62/2026 — inseridos em 05/10/2026 ──
   {
     id: 'da799d6b-0ed7-4905-ba7b-e468713e44e7',
@@ -596,7 +797,7 @@ export const DEFAULT_FALLBACK_POSTS: Post[] = [
     authorAvatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&q=80',
     authorIsVerified: true,
     title: 'irregular ≠ ilegal — por favor não entrem em pânico',
-    content: 'ok depois de ver tanta gente assustada nos últimos dias preciso de escrever isto\n\nestar irregular não é crime. é uma coima administrativa, ponto final.\n\nficam irregulares quando entraram legalmente (visto ou os 90 dias de turista) mas o prazo passou sem renovarem ou sem terem processo aberto. não é fuga, não é crime, é falta administrativa.\n\no que acontece normalmente: recebem um papel a dizer que têm 10 a 20 dias para sair voluntariamente. se saírem e pagarem a coima, podem voltar com o visto certo.\n\nnão é o fim do mundo. procurem o CNAIM que o atendimento é gratuito e discreto. não fujam nem se escondam que isso complica tudo',
+    content: 'ok depois de ver tanta gente assustada nos últimos dias preciso de escrever isto\n\nestar irregular não é crime. é uma coima administrativa, ponto final.\n\nficam irregulares quando entraram legalmente (visto ou os 90 dias de turista) mas o prazo passou sem renovarem ou sem terem processo aberto. não é fuga, não é crime, é falta administrativa.\n\no que acontece normalmente: recebem uma notificação de saída voluntária (20 a 30 dias após indeferimento ou 10 a 20 dias em procedimento de afastamento). se saírem e pagarem a coima, podem voltar com o visto certo.\n\nnão é o fim do mundo. procurem o CNAIM que o atendimento é gratuito e discreto. não fujam nem se escondam que isso complica tudo',
     category: 'Direitos & Apoio Social',
     backgroundImage: 'https://images.unsplash.com/photo-1521791136064-7986c2920216?w=800&q=80',
     tags: ['irregular', 'sobrestadia', 'coima', 'CNAIM', 'direitos'],

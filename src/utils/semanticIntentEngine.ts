@@ -88,7 +88,7 @@ export interface IntentDefinition {
 export const INTENT_CATALOG: IntentDefinition[] = [
   {
     id: 'VISTO_PROCURA_TRABALHO',
-    concept: 'Visto de Procura de Trabalho (120+60 dias / IEFP)',
+    concept: 'Visto de Procura de Trabalho Qualificado (120 dias / Lei 61/2025 / IEFP)',
     requiredRoots: ['procur', 'trabalh'],
     bonusRoots: ['visto', 'portugal', 'meses', 'iefp', 'validade', 'trabalho', 'emprego', 'sem contrato', 'sem emprego', 'oportunidade'],
     negativeRoots: ['revalid', 'retorn', 'nacionalid'],
@@ -151,7 +151,7 @@ export const INTENT_CATALOG: IntentDefinition[] = [
   },
   {
     id: 'NACIONALIDADE_PORTUGUESA',
-    concept: 'Nacionalidade Portuguesa e Contagem de Tempo (5 Anos)',
+    concept: 'Nacionalidade Portuguesa — Lei Orgânica 1/2026 (7 Anos CPLP/UE · 10 Anos Outros)',
     requiredRoots: ['nacionalid'],
     bonusRoots: ['tempo', 'anos', 'residencia', 'irn', 'lei', 'manifestacao', 'passaporte'],
     negativeRoots: [],
