@@ -283,7 +283,7 @@ export const DocumentAssistant: React.FC<DocumentAssistantProps> = ({
                 date: new Date().toISOString()
             });
 
-            onEarnPoints(50);
+            onEarnPoints(50, selectedTemplate.id);
             
             // V52.0 Gamification: Track document generation for 'Document Expert' badge
             const { data: { session: currentSession } } = await supabase.auth.getSession();

@@ -38,7 +38,7 @@ const ADMIN_EMAILS = [
 // ─── HELPER: Verificar Admin ──────────────────────────────────────────────────
 async function verifyAdmin(req) {
   const authHeader = req.headers.authorization;
-  const isLocalDev = process.env.NODE_ENV !== 'production' || req.headers.host?.includes('localhost') || req.headers.host?.includes('127.0.0.1');
+  const isLocalDev = !process.env.VERCEL && process.env.NODE_ENV !== 'production' && (req.headers.host?.startsWith('localhost') || req.headers.host?.startsWith('127.0.0.1'));
 
   if (authHeader?.startsWith('Bearer ')) {
     const token = authHeader.replace('Bearer ', '').trim();
@@ -475,42 +475,79 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Invalid content action' });
     }
 
-    // ── POST: delete-user ───────────────────────────────────────────────────
+    // ── POST: delete-user (Purga RGPD Atómica via RPC + Fallback Seguro Pré-Migration) ──
     if (action === 'delete-user') {
       if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
       const { userId, email, block } = req.body;
       if (!userId) return res.status(400).json({ error: 'userId em falta.' });
 
-      await Promise.allSettled([
-        supabaseAdmin.from('gamification_history').delete().eq('user_id', userId),
-        supabaseAdmin.from('post_votes').delete().eq('user_id', userId),
-        supabaseAdmin.from('comments').delete().eq('author_id', userId),
-        supabaseAdmin.from('posts').delete().eq('author_id', userId),
-        supabaseAdmin.from('reports').delete().eq('user_id', userId),
-        supabaseAdmin.from('notifications').delete().eq('user_id', userId),
-        supabaseAdmin.from('saved_posts').delete().eq('user_id', userId),
-        supabaseAdmin.from('profile_badges').delete().eq('user_id', userId),
-        supabaseAdmin.from('community_stats').delete().eq('user_id', userId),
-        supabaseAdmin.from('chat_messages').delete().eq('user_id', userId),
-        supabaseAdmin.from('chat_sessions').delete().eq('user_id', userId),
-        supabaseAdmin.from('user_documents').delete().eq('user_id', userId),
-        supabaseAdmin.from('activity_logs').delete().eq('user_id', userId),
-        supabaseAdmin.from('profiles').delete().eq('id', userId),
-      ]);
+      // Passo 1: Purga relacional atómica em PostgreSQL via RPC SECURITY DEFINER
+      const { error: rpcPurgeErr } = await supabaseAdmin.rpc('purge_user_account_gdpr', { p_target_uid: userId });
 
-      try {
-        await supabaseAdmin.from('profiles').delete().eq('id', userId);
-      } catch (pErr) {
-        console.warn('[MIRA ADMIN] Aviso ao remover perfil:', pErr?.message || pErr);
+      if (rpcPurgeErr) {
+        const isMissingRpc =
+          rpcPurgeErr.code === 'PGRST202' ||
+          rpcPurgeErr.code === '42883' ||
+          /Could not find the function|does not exist/i.test(rpcPurgeErr.message || '');
+
+        if (!isMissingRpc) {
+          console.error(`🚨 [MIRA ADMIN RGPD] Falha na purga atómica (${userId}):`, rpcPurgeErr.message);
+          return res.status(500).json({
+            error: 'RGPD relational purge failed: ' + rpcPurgeErr.message,
+            gdpr_status: 'RELATIONAL_PURGE_FAILED'
+          });
+        }
+
+        // Fallback controlado apenas enquanto a migration V5.3.11 não for aplicada no SQL Editor
+        console.warn(`⚠️ [MIRA ADMIN RGPD] RPC purge_user_account_gdpr ausente — a executar purga sequencial completa nas tabelas reais para ${userId}.`);
+        const { data: userAlerts } = await supabaseAdmin.from('user_job_alerts').select('id').eq('user_id', userId);
+        const alertIds = (userAlerts || []).map(a => a.id);
+        if (alertIds.length > 0) {
+          await supabaseAdmin.from('job_alert_deliveries').delete().in('alert_id', alertIds);
+        }
+
+        const sequentialDeletes = [
+          () => supabaseAdmin.from('user_documents').delete().eq('user_id', userId),
+          () => supabaseAdmin.from('user_job_alerts').delete().eq('user_id', userId),
+          () => supabaseAdmin.from('saved_posts').delete().eq('user_id', userId),
+          () => supabaseAdmin.from('post_votes').delete().eq('user_id', userId),
+          () => supabaseAdmin.from('comment_likes').delete().eq('user_id', userId),
+          () => supabaseAdmin.from('user_badges').delete().eq('user_id', userId),
+          () => supabaseAdmin.from('reputation_logs').delete().eq('user_id', userId),
+          () => supabaseAdmin.from('notifications').delete().eq('user_id', userId),
+          () => supabaseAdmin.from('app_suggestions').delete().eq('user_id', userId),
+          () => supabaseAdmin.from('community_interactions').delete().eq('user_id', userId),
+          () => supabaseAdmin.from('user_follows').delete().or(`follower_id.eq.${userId},following_id.eq.${userId}`),
+          () => supabaseAdmin.from('reports').delete().or(`reporter_id.eq.${userId},target_user_id.eq.${userId}`),
+          () => supabaseAdmin.from('comments').delete().eq('author_id', userId),
+          () => supabaseAdmin.from('stories').delete().eq('author_id', userId),
+          () => supabaseAdmin.from('posts').delete().eq('author_id', userId),
+          () => supabaseAdmin.from('profiles').delete().eq('id', userId),
+          () => supabaseAdmin.from('activity_logs').update({ user_id: null }).eq('user_id', userId),
+        ];
+
+        for (const step of sequentialDeletes) {
+          const { error: stepErr } = await step();
+          if (stepErr) {
+            console.error(`🚨 [MIRA ADMIN RGPD] Erro no fallback de purga (${userId}):`, stepErr.message);
+            return res.status(500).json({
+              error: 'RGPD fallback purge failed: ' + stepErr.message,
+              gdpr_status: 'RELATIONAL_PURGE_FAILED'
+            });
+          }
+        }
       }
 
-      try {
-        const { error: authError } = await supabaseAdmin.auth.admin.deleteUser(userId);
-        if (authError && authError.message !== 'User not found') {
-          console.warn('[MIRA ADMIN] Aviso ao remover auth user:', authError.message);
-        }
-      } catch (authErr) {
-        console.warn('[MIRA ADMIN] Exceção ao remover auth user:', authErr?.message || authErr);
+      // Passo 2: Eliminação da conta Auth (apenas após purga relacional concluída)
+      const { error: authError } = await supabaseAdmin.auth.admin.deleteUser(userId);
+      if (authError && authError.message !== 'User not found') {
+        console.error(`🚨 [MIRA ADMIN RGPD] Falha ao remover Auth após purga relacional (ESTADO PARCIAL):`, authError.message);
+        return res.status(207).json({
+          success: false,
+          gdpr_status: 'AUTH_DELETE_PENDING',
+          message: 'Dados relacionais eliminados. A conta Auth requer intervenção manual do operador.',
+          support_reference: userId
+        });
       }
 
       if (block && email) {
@@ -521,7 +558,11 @@ export default async function handler(req, res) {
         }
       }
 
-      return res.status(200).json({ success: true, message: 'Utilizador eliminado com sucesso.' });
+      return res.status(200).json({
+        success: true,
+        gdpr_status: 'COMPLETE',
+        message: 'Utilizador eliminado com sucesso.'
+      });
     }
 
     // ── POST: purge ─────────────────────────────────────────────────────────

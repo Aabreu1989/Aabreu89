@@ -937,7 +937,7 @@ export const LearningView: React.FC<LearningViewProps> = ({ courses, onNavigateT
                     
                     <button 
                       onClick={() => { 
-                        onEarnPoints(10); 
+                        onEarnPoints(10, course.id); 
                         handleCourseAction(course);
                       }} 
                       className={`w-full sm:w-auto px-8 py-4 rounded-[1.5rem] text-[10px] font-black uppercase tracking-[0.2em] flex items-center justify-center gap-3 active:scale-95 transition-all duration-500 shadow-lg shrink-0 ${

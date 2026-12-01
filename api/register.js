@@ -109,7 +109,42 @@ export default async function handler(req, res) {
     }
 
     const confirmLink = linkData.properties.action_link;
-    console.log(`📡 [MIRA REG] Novo utilizador criado via Link Generator: ${linkData.user?.id || 'OK'}`);
+    const newUserId = linkData.user?.id;
+    console.log(`📡 [MIRA REG] Novo utilizador criado via Link Generator: ${newUserId || 'OK'}`);
+
+    // 🏆 ATRIBUIÇÃO SOBERANA DO SELO "PIONEIRO MIRA" NO REGISTO (Non-blocking)
+    if (newUserId) {
+        try {
+            // Garante perfil inicial caso o trigger handle_new_user ainda não tenha corrido
+            await supabaseAdmin.from('profiles').upsert({
+                id: newUserId,
+                name: name || cleanEmail.split('@')[0] || 'Imigrante',
+                email: cleanEmail,
+                role: 'member',
+                reputation: 0,
+                trust_level: 'Observador',
+                account_status: 'active'
+            }, { onConflict: 'id', ignoreDuplicates: true });
+
+            const { error: badgeErr } = await supabaseAdmin
+                .from('user_badges')
+                .insert([{ user_id: newUserId, badge_id: 'pioneiro' }]);
+
+            if (!badgeErr) {
+                await supabaseAdmin.from('notifications').insert([{
+                    user_id: newUserId,
+                    type: 'social',
+                    title: 'Selo Conquistado! ⭐',
+                    message: 'Bem-vindo ao MIRA! Conquistaste o selo "Membro Pioneiro".',
+                    is_read: false,
+                    link: '/profile',
+                    created_at: new Date().toISOString()
+                }]);
+            }
+        } catch (badgeCatchErr) {
+            console.warn('⚠️ [MIRA REG] Aviso ao atribuir selo pioneiro:', badgeCatchErr?.message || badgeCatchErr);
+        }
+    }
 
     // 3. Dispatch Email via Resend
     console.log(`📡 [MIRA RESEND] Despachando e-mail para: ${cleanEmail} (${language})`);

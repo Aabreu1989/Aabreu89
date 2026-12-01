@@ -601,6 +601,20 @@ const AppContent: React.FC = () => {
         lastLoadedSessionUserIdRef.current = sessionLoadKey;
 
         if (currentAuthId) {
+            // 🏆 SINCRONIZAÇÃO AUTOMÁTICA DE MEDALHAS NO LOGIN/SESSÃO (garante 'pioneiro' + marcos pendentes)
+            import('./services/gamificationService').then(({ gamificationService }) => {
+                gamificationService.syncMyBadges(currentAuthId, false).then(badgeSync => {
+                    if (badgeSync && Array.isArray(badgeSync.badges) && badgeSync.badges.length > 0) {
+                        setUser(prev => {
+                            if (!prev || prev.id !== currentAuthId) return prev;
+                            const updated = { ...prev, badges: badgeSync.badges as any };
+                            localStorage.setItem('mira_user', JSON.stringify(updated));
+                            return updated;
+                        });
+                    }
+                }).catch(() => {});
+            });
+
             // 🛡️ SESSÃO AUTENTICADA: Buscar interações soberanas + feed e reconciliar tudo numa única fonte de verdade
             Promise.all([
                 fetchUserInteractions(currentAuthId),
@@ -1455,7 +1469,7 @@ const AppContent: React.FC = () => {
                 language={language} 
                 user={user} 
                 onViewChange={handleViewChange} 
-                onEarnPoints={(pts) => handleEarnPoints(pts, 'Comunidade')} 
+                onEarnPoints={(pts: number, reason?: string, actionKey?: string, entityId?: string) => handleEarnPoints(pts, reason || 'Comunidade', actionKey, entityId, !actionKey)} 
                 masterPosts={masterPosts} 
                 setMasterPosts={setMasterPosts} 
                 savedPostsIds={savedPostsIds} 
@@ -1481,7 +1495,7 @@ const AppContent: React.FC = () => {
             case ViewType.SIMULATORS: return <SimulatorsView language={language} onViewChange={handleViewChange} initialTab={viewParams?.tab} initialParams={viewParams} onEarnPoints={handleEarnPoints} />;
             case ViewType.JOBS: return <JobBoard language={language} isAdmin={user.role === 'admin'} user={user} onViewChange={handleViewChange} initialTab={viewParams?.tab} initialQuickFilter={viewParams?.quickFilter || (viewParams?.tab === 'pcd' ? 'pcd' : undefined)} onEarnPoints={handleEarnPoints} />;
             case ViewType.MAP: return <LocalServicesList language={language} user={user} targetServiceId={viewParams?.id || targetServiceId} onClearTargetService={() => { setTargetServiceId(null); setViewParams(null); }} onEarnPoints={handleEarnPoints} />;
-            case ViewType.LEARNING: return <LearningView courses={courses} language={language} initialArticleId={viewParams?.articleId} onNavigateToChat={() => handleViewChange(ViewType.ASSISTANT)} onEarnPoints={(pts) => handleEarnPoints(pts, 'Aprendizagem')} onNavigateToContact={() => {}} />;
+            case ViewType.LEARNING: return <LearningView courses={courses} language={language} initialArticleId={viewParams?.articleId} onNavigateToChat={() => handleViewChange(ViewType.ASSISTANT)} onEarnPoints={(pts, courseId) => handleEarnPoints(pts, 'Curso Acedido', 'course_accessed', courseId)} onNavigateToContact={() => {}} />;
             case ViewType.DOCUMENTS: 
                 console.log("MIRA_DEBUG: App.tsx rendering DOCUMENTS with viewParams =", viewParams);
                 return <DocumentAssistant 
@@ -1493,7 +1507,7 @@ const AppContent: React.FC = () => {
                     addToHistory={(doc) => setDocHistory([doc, ...docHistory])} 
                     onOpenSession={() => {}} 
                     language={language} 
-                    onEarnPoints={(pts) => handleEarnPoints(pts, 'Documentos')} 
+                    onEarnPoints={(pts, templateId) => handleEarnPoints(pts, 'Documento Gerado', 'document_generated', templateId)} 
                     onToggleTask={() => {}} 
                     onViewChange={handleViewChange} 
                     initialTab={viewParams?.tab} 
@@ -1595,7 +1609,7 @@ const AppContent: React.FC = () => {
                     onNavigateToService={() => handleViewChange(ViewType.MAP)} 
                     language={language} 
                     onUpdatePosts={setMasterPosts} 
-                    onEarnPoints={(pts) => handleEarnPoints(pts, 'Verificação CEO')}
+                    onEarnPoints={(pts) => handleEarnPoints(pts, 'Verificação CEO', 'curate_guide')}
                     onViewChange={handleViewChange}
                 />;
             case ViewType.NOTIFICATIONS:

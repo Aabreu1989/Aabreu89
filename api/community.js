@@ -16,6 +16,127 @@ const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
   }
 });
 
+// 🏆 MOTOR SERVER-SIDE CANÓNICO DE MEDALHAS (MIRA V2026.GOLD)
+const BADGE_MILESTONES = [
+  { id: 'pioneiro',          threshold: 0,   always: true, name: 'Membro Pioneiro',       icon_emoji: '⭐' },
+  { id: 'coracao',           threshold: 10,  name: 'Coração da Tribo',      icon_emoji: '❤️' },
+  { id: 'curador',           threshold: 50,  name: 'Curador de Conteúdo',   icon_emoji: '🔍' },
+  { id: 'mestre_docs',       threshold: 80,  name: 'Mestre dos Documentos', icon_emoji: '📚' },
+  { id: 'exemplar',          threshold: 100, name: 'Cidadão Exemplar',      icon_emoji: '💎' },
+  { id: 'mentor_emprego',    threshold: 120, name: 'Mentor de Emprego',     icon_emoji: '🔥' },
+  { id: 'sentinela',         threshold: 150, name: 'Sentinela MIRA',        icon_emoji: '🛡️' },
+  { id: 'especialista_leis', threshold: 200, name: 'Especialista em Leis',  icon_emoji: '⚖️' },
+  { id: 'voz_autoridade',    threshold: 500, name: 'Voz de Autoridade',     icon_emoji: '🎙️' },
+  { id: 'verificado',        threshold: 0,   requireVerified: true, name: 'Cidadão Verificado', icon_emoji: '✅' },
+];
+
+async function awardEligibleBadgesServerSide(userId, options = {}) {
+  const { checkGuiaLocal = false, silent = false, reputationOverride = null } = options;
+  if (!userId) return { newlyAwarded: [], allBadges: [] };
+
+  try {
+    const [{ data: profile }, { data: existingRows }] = await Promise.all([
+      supabaseAdmin
+        .from('profiles')
+        .select('id, reputation, is_verified, role')
+        .eq('id', userId)
+        .maybeSingle(),
+      supabaseAdmin
+        .from('user_badges')
+        .select('badge_id, awarded_at')
+        .eq('user_id', userId)
+    ]);
+
+    if (!profile) {
+      return { newlyAwarded: [], allBadges: existingRows || [] };
+    }
+
+    const rep = typeof reputationOverride === 'number'
+      ? Math.max(reputationOverride, profile.reputation || 0)
+      : (profile.reputation || 0);
+    const isVerified = !!(profile.is_verified || profile.role === 'admin');
+    const ownedSet = new Set((existingRows || []).map(r => r.badge_id));
+    const toAward = [];
+
+    for (const m of BADGE_MILESTONES) {
+      if (ownedSet.has(m.id)) continue;
+      if (m.always || (m.requireVerified && isVerified) || (!m.requireVerified && !m.always && rep >= m.threshold)) {
+        toAward.push(m);
+      }
+    }
+
+    // 🗺️ Gatilho Guia Local: 3+ serviços consultados ([srv_...]) ou 1+ avaliação ([service_reviewed_...])
+    if (checkGuiaLocal && !ownedSet.has('guia_local')) {
+      try {
+        const [{ count: srvLogsCount }, { count: revLogsCount }] = await Promise.all([
+          supabaseAdmin
+            .from('reputation_logs')
+            .select('id', { count: 'exact', head: true })
+            .eq('user_id', userId)
+            .like('reason', '[srv_%'),
+          supabaseAdmin
+            .from('reputation_logs')
+            .select('id', { count: 'exact', head: true })
+            .eq('user_id', userId)
+            .like('reason', '[service_reviewed_%')
+        ]);
+
+        if ((srvLogsCount || 0) >= 3 || (revLogsCount || 0) >= 1) {
+          toAward.push({ id: 'guia_local', name: 'Guia Local', icon_emoji: '🗺️' });
+        }
+      } catch (glErr) {
+        console.warn('⚠️ [MIRA Badges] Aviso ao avaliar guia_local:', glErr?.message || glErr);
+      }
+    }
+
+    const newlyAwarded = [];
+    const nowIso = new Date().toISOString();
+
+    for (const badge of toAward) {
+      const { error: insErr } = await supabaseAdmin
+        .from('user_badges')
+        .insert([{ user_id: userId, badge_id: badge.id }]);
+
+      if (insErr) {
+        const isDup = insErr.code === '23505' || insErr.message?.includes('duplicate') || insErr.message?.includes('user_badges_pkey');
+        if (!isDup) {
+          console.warn(`⚠️ [MIRA Badges] Erro ao gravar badge ${badge.id} para ${userId}:`, insErr.message);
+        }
+        continue;
+      }
+
+      newlyAwarded.push(badge.id);
+      ownedSet.add(badge.id);
+
+      if (!silent) {
+        try {
+          await supabaseAdmin.from('notifications').insert([{
+            user_id: userId,
+            type: 'social',
+            title: `Selo Conquistado! ${badge.icon_emoji}`,
+            message: `Parabéns! Conquistaste o selo "${badge.name}".`,
+            is_read: false,
+            link: '/profile',
+            created_at: nowIso
+          }]);
+        } catch (nErr) {
+          console.warn(`⚠️ [MIRA Badges] Aviso ao notificar badge ${badge.id}:`, nErr?.message || nErr);
+        }
+      }
+    }
+
+    const allBadges = [
+      ...(existingRows || []),
+      ...newlyAwarded.map(id => ({ badge_id: id, awarded_at: nowIso }))
+    ];
+
+    return { newlyAwarded, allBadges };
+  } catch (err) {
+    console.warn('⚠️ [MIRA Badges] Erro em awardEligibleBadgesServerSide:', err?.message || err);
+    return { newlyAwarded: [], allBadges: [] };
+  }
+}
+
 export default async function handler(req, res) {
   const allowedOrigins = ['https://miraimigrante.pt', 'https://www.miraimigrante.pt', 'http://127.0.0.1:3333', 'http://localhost:3333', 'http://localhost:5173'];
   const origin = req.headers.origin;
@@ -95,11 +216,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true, gdpr_status: 'COMPLETE', message: 'Conta e dados pessoais eliminados com sucesso.' });
     }
 
-    if (!authenticatedUserId && (reqUserId || userId)) {
-      authenticatedUserId = reqUserId || userId;
-      authenticatedUserEmail = (reqEmail || '').toLowerCase().trim();
-    }
-
     // 0. LEITURA PÚBLICA DE CONTADORES GLOBAIS AGREGADOS (Sem expor dados privados)
     if (action === 'get_aggregated_votes') {
       const { postIds } = req.body || {};
@@ -134,7 +250,8 @@ export default async function handler(req, res) {
         }
       });
 
-      const targetUserId = req.body?.userId || authenticatedUserId;
+      // 🔒 Apenas o utilizador autenticado por JWT válido pode consultar os seus próprios votos/likes
+      const targetUserId = authenticatedUserId;
       const userFactVotes = {};
       const userLikes = [];
 
@@ -159,23 +276,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true, aggregatedVotes, userFactVotes, userLikes });
     }
 
-    // 🛡️ REJEIÇÃO 401: Se não houver JWT válido, tentar validar via perfil autenticado
-    if (!authenticatedUserId) {
-      const { reqUserId, reqEmail } = req.body || {};
-      if (reqUserId && reqEmail) {
-        const { data: profileCheck } = await supabaseAdmin
-          .from('profiles')
-          .select('id, email')
-          .eq('id', reqUserId)
-          .maybeSingle();
-
-        if (profileCheck && profileCheck.email?.toLowerCase().trim() === reqEmail.toLowerCase().trim()) {
-          authenticatedUserId = reqUserId;
-          authenticatedUserEmail = (profileCheck.email || '').toLowerCase().trim();
-        }
-      }
-    }
-
+    // 🔒 REJEIÇÃO 401 SOBERANA: Exige obrigatoriamente JWT Bearer validado pelo Supabase Auth (Zero IDOR)
     if (!authenticatedUserId) {
       return res.status(401).json({ error: 'Não autorizado: Sessão de utilizador inválida ou expirada. Faça login novamente.' });
     }
@@ -230,6 +331,20 @@ export default async function handler(req, res) {
         savedPostIds,
         likedCommentIds,
         userVotes
+      });
+    }
+
+    // 0.6. SINCRONIZAÇÃO SERVER-SIDE DE MEDALHAS DO UTILIZADOR AUTENTICADO (Pioneiro + Marcos + Guia Local)
+    if (action === 'sync_badges') {
+      const silent = !!req.body?.silent;
+      const result = await awardEligibleBadgesServerSide(authenticatedUserId, {
+        checkGuiaLocal: true,
+        silent
+      });
+      return res.status(200).json({
+        success: true,
+        newlyAwarded: result.newlyAwarded,
+        badges: result.allBadges
       });
     }
 
@@ -616,6 +731,7 @@ export default async function handler(req, res) {
             }]);
             pointsEarned = 1;
             newReputation = rep;
+            await awardEligibleBadgesServerSide(authenticatedUserId, { reputationOverride: rep });
           }
 
           // Reconhecimento ao Autor do Post (+2 pts)
@@ -629,7 +745,7 @@ export default async function handler(req, res) {
               .maybeSingle();
 
             if (!existingRecLog) {
-              await supabaseAdmin.rpc('increment_reputation', {
+              const { data: authorRep } = await supabaseAdmin.rpc('increment_reputation', {
                 target_user_id: targetPost.author_id,
                 amount: 2
               });
@@ -638,6 +754,7 @@ export default async function handler(req, res) {
                 amount: 2,
                 reason: receivedKey
               }]);
+              await awardEligibleBadgesServerSide(targetPost.author_id, { reputationOverride: authorRep });
             }
           }
         } catch (e) {
@@ -657,6 +774,7 @@ export default async function handler(req, res) {
           if (gResult.earned === true) {
             pointsEarned = gResult.amount || 3;
             newReputation = gResult.reputation;
+            await awardEligibleBadgesServerSide(authenticatedUserId, { reputationOverride: newReputation });
           } else {
             pointsEarned = 0;
             newReputation = gResult.reputation || null;
@@ -926,7 +1044,7 @@ export default async function handler(req, res) {
             .maybeSingle();
 
           if (!existingGivenLog) {
-            await supabaseAdmin.rpc('increment_reputation', {
+            const { data: likerRep } = await supabaseAdmin.rpc('increment_reputation', {
               target_user_id: authenticatedUserId,
               amount: 1
             });
@@ -935,6 +1053,7 @@ export default async function handler(req, res) {
               amount: 1,
               reason: givenKey
             }]);
+            await awardEligibleBadgesServerSide(authenticatedUserId, { reputationOverride: likerRep });
           }
 
           // Reconhecimento ao Autor do Comentário (+2 pts)
@@ -948,7 +1067,7 @@ export default async function handler(req, res) {
               .maybeSingle();
 
             if (!existingRecLog) {
-              await supabaseAdmin.rpc('increment_reputation', {
+              const { data: cAuthorRep } = await supabaseAdmin.rpc('increment_reputation', {
                 target_user_id: targetComment.author_id,
                 amount: 2
               });
@@ -957,6 +1076,7 @@ export default async function handler(req, res) {
                 amount: 2,
                 reason: receivedKey
               }]);
+              await awardEligibleBadgesServerSide(targetComment.author_id, { reputationOverride: cAuthorRep });
             }
           }
         } catch (e) {
@@ -1041,10 +1161,23 @@ export default async function handler(req, res) {
 
     // 9. EARN POINTS (GAMIFICATION ENGINE SOBERANO)
     if (action === 'earn_points') {
-      const { actionKey, reason, entityId } = req.body || {};
-      if (!actionKey) {
+      const { actionKey: rawActionKey, reason, entityId } = req.body || {};
+      if (!rawActionKey) {
         return res.status(400).json({ error: 'actionKey é obrigatório.' });
       }
+
+      // 🛡️ Normalização defensiva de chaves legadas/legíveis para chaves canónicas
+      const LEGACY_ACTION_MAP = {
+        'Publicação de Post': 'publish_post',
+        'Comentário em Post': 'add_comment',
+        'Seguir Utilizador': 'follow_user',
+        'Aprendizagem': 'course_accessed',
+        'Documentos': 'document_generated',
+        'Comunidade': 'publish_post',
+        'Verificação CEO': 'curate_guide',
+        'Avaliação de Serviço Local': 'service_reviewed'
+      };
+      const actionKey = LEGACY_ACTION_MAP[rawActionKey] || rawActionKey;
 
       const DEFAULT_RULES = {
         publish_post: 10,
@@ -1056,10 +1189,13 @@ export default async function handler(req, res) {
         follow_user: 2,
         report_content: 1,
         curate_guide: 15,
-        // 🚀 NOVAS REGRAS CANÓNICAS CROSS-MODULE (2026)
+        // 🚀 REGRAS CANÓNICAS CROSS-MODULE (2026)
         simulator_completed: 10,
         job_viewed: 5,
         service_viewed: 10,
+        service_reviewed: 15,
+        course_accessed: 10,
+        document_generated: 50,
         chat_daily_query: 5
       };
 
@@ -1114,9 +1250,17 @@ export default async function handler(req, res) {
         }
         dedupKey = `srv_${entityId.trim()}`;
         reasonText = reason || `Consulta de Serviço: ${entityId.trim()}`;
+      } else if (actionKey === 'course_accessed' && typeof entityId === 'string' && entityId.trim()) {
+        dedupKey = `course_${entityId.trim()}_${lisbonDate}`;
+        reasonText = reason || `Curso Acedido: ${entityId.trim()}`;
+      } else if (actionKey === 'document_generated' && typeof entityId === 'string' && entityId.trim()) {
+        dedupKey = `doc_${entityId.trim()}_${lisbonDate}`;
+        reasonText = reason || `Documento Gerado: ${entityId.trim()}`;
       } else if (entityId) {
-        dedupKey = `${actionKey}_${entityId.trim()}`;
+        dedupKey = `${actionKey}_${String(entityId).trim()}`;
       }
+
+      const shouldCheckGuiaLocal = actionKey === 'service_viewed' || actionKey === 'service_reviewed';
 
       // 🛡️ ATOMICIDADE REAL NO BANCO: Inserção prévia com Primary Key determinística
       if (dedupKey) {
@@ -1142,11 +1286,17 @@ export default async function handler(req, res) {
               .eq('id', authenticatedUserId)
               .maybeSingle();
 
+            const badgeRes = await awardEligibleBadgesServerSide(authenticatedUserId, {
+              checkGuiaLocal: shouldCheckGuiaLocal,
+              reputationOverride: currentProfile?.reputation || 0
+            });
+
             return res.status(200).json({
               success: true,
               alreadyAwarded: true,
               pointsEarned: 0,
               reputation: currentProfile?.reputation || 0,
+              newBadges: badgeRes.newlyAwarded,
               message: 'Recompensa já atribuída anteriormente para esta ação.'
             });
           }
@@ -1188,15 +1338,22 @@ export default async function handler(req, res) {
           created_at: new Date().toISOString()
         }]);
 
+        // 4. Atribuição server-side automática das medalhas conquistadas
+        const badgeRes = await awardEligibleBadgesServerSide(authenticatedUserId, {
+          checkGuiaLocal: shouldCheckGuiaLocal,
+          reputationOverride: newRep
+        });
+
         return res.status(200).json({
           success: true,
           alreadyAwarded: false,
           reputation: newRep,
-          pointsEarned: amount
+          pointsEarned: amount,
+          newBadges: badgeRes.newlyAwarded
         });
       }
 
-      // Ações legadas não-deduplicadas (ex: publish_post com triggers próprios)
+      // Ações legadas não-deduplicadas (ex: publish_post sem entityId)
       const { data: newRep, error: rpcErr } = await supabaseAdmin.rpc('increment_reputation', {
         target_user_id: authenticatedUserId,
         amount: amount
@@ -1219,7 +1376,18 @@ export default async function handler(req, res) {
         created_at: new Date().toISOString()
       }]);
 
-      return res.status(200).json({ success: true, alreadyAwarded: false, reputation: newRep, pointsEarned: amount });
+      const badgeRes = await awardEligibleBadgesServerSide(authenticatedUserId, {
+        checkGuiaLocal: shouldCheckGuiaLocal,
+        reputationOverride: newRep
+      });
+
+      return res.status(200).json({
+        success: true,
+        alreadyAwarded: false,
+        reputation: newRep,
+        pointsEarned: amount,
+        newBadges: badgeRes.newlyAwarded
+      });
     }
 
     return res.status(400).json({ error: 'Ação não suportada pelo gateway de comunidade.' });

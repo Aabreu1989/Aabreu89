@@ -318,8 +318,12 @@ export const communityService = {
 
     if (postData.authorId) {
       try {
-        const pts = await gamificationService.getRulePoints('publish_post');
-        const newRep = await gamificationService.earnPoints(postData.authorId, pts, 'Publicação de Post');
+        const newRep = await gamificationService.earnPoints(
+          postData.authorId,
+          'publish_post',
+          'Publicação de Post',
+          serverData.post.id
+        );
         if (newRep !== null) {
           await gamificationService.autoAwardBadges(postData.authorId, newRep);
         }
@@ -492,8 +496,12 @@ export const communityService = {
 
     if (userId) {
       try {
-        const pts = await gamificationService.getRulePoints('add_comment');
-        const newRep = await gamificationService.earnPoints(userId, pts, 'Comentário em Post');
+        const newRep = await gamificationService.earnPoints(
+          userId,
+          'add_comment',
+          'Comentário em Post',
+          serverData.comment.id
+        );
         if (newRep !== null) {
           await gamificationService.autoAwardBadges(userId, newRep);
         }

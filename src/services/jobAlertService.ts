@@ -546,9 +546,13 @@ export const jobAlertService = {
                 continue;
               }
 
-              // Entrega registada no banco com sucesso -> criar notificação
+              // Entrega registada no banco com sucesso -> validar que o alerta continua ativo e não eliminado (soft-delete guard)
               remoteDeliveredSet.add(dedupKey);
               this.recordDeliveredKey(dedupKey);
+
+              if ((alert as any).deleted_at || alert.is_active === false) {
+                continue;
+              }
 
               const { error: nErr } = await supabase.from('notifications').insert({
                 user_id: userId,

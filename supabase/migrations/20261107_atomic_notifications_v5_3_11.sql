@@ -9,7 +9,7 @@
 -- ============================================================================
 
 
-\echo '--- 1. Executando Detecção de Extensões ---'
+-- 1. Executando Detecção de Extensões
 DO $$
 DECLARE
     v_ext_schema TEXT;
@@ -24,7 +24,7 @@ BEGIN
     END IF;
 END $$;
 
-\echo '--- 2. Evolução de Schema em job_posts e user_job_alerts ---'
+-- 2. Evolução de Schema em job_posts e user_job_alerts
 ALTER TABLE public.job_posts 
     ADD COLUMN IF NOT EXISTS ingested_at TIMESTAMPTZ,
     ADD COLUMN IF NOT EXISTS ingested_at_source TEXT;
@@ -47,7 +47,7 @@ CREATE INDEX IF NOT EXISTS idx_user_job_alerts_active_non_deleted
     ON public.user_job_alerts(user_id, is_active) 
     WHERE deleted_at IS NULL;
 
-\echo '--- 3. Trigger de Proteção de Proveniência Temporal em job_posts ---'
+-- 3. Trigger de Proteção de Proveniência Temporal em job_posts
 CREATE OR REPLACE FUNCTION public.trg_protect_job_posts_ingestion()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -65,7 +65,7 @@ BEFORE UPDATE ON public.job_posts
 FOR EACH ROW
 EXECUTE FUNCTION public.trg_protect_job_posts_ingestion();
 
-\echo '--- 4. Preflight Estrutural e Migração Integral de job_backfill_queue ---'
+-- 4. Preflight Estrutural e Migração Integral de job_backfill_queue
 DO $$
 DECLARE
     v_attnum_alert INT;
@@ -233,7 +233,7 @@ CREATE INDEX IF NOT EXISTS idx_job_backfill_queue_batch
     ON public.job_backfill_queue(batch_id) 
     WHERE batch_id IS NOT NULL;
 
-\echo '--- 5. Trigger de Imutabilidade do Manifesto ---'
+-- 5. Trigger de Imutabilidade do Manifesto
 CREATE OR REPLACE FUNCTION public.trg_protect_manifest_integrity()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -268,7 +268,7 @@ BEFORE UPDATE OR DELETE ON public.job_backfill_batch_manifest
 FOR EACH ROW
 EXECUTE FUNCTION public.trg_protect_manifest_integrity();
 
-\echo '--- 6. Evolução de job_alert_deliveries ---'
+-- 6. Evolução de job_alert_deliveries
 ALTER TABLE public.job_alert_deliveries 
     ADD COLUMN IF NOT EXISTS batch_id UUID,
     ADD COLUMN IF NOT EXISTS notification_id UUID REFERENCES public.notifications(id) ON DELETE SET NULL;
@@ -277,7 +277,7 @@ CREATE INDEX IF NOT EXISTS idx_job_alert_deliveries_batch
     ON public.job_alert_deliveries(batch_id) 
     WHERE batch_id IS NOT NULL;
 
-\echo '--- 7. Motor Canónico de Matching (STABLE com search_path dinâmico) ---'
+-- 7. Motor Canónico de Matching (STABLE com search_path dinâmico)
 CREATE OR REPLACE FUNCTION public.canonical_match_job(
     p_alert_keywords TEXT,
     p_alert_work_topic TEXT,
@@ -363,7 +363,7 @@ BEGIN
 END;
 $$;
 
-\echo '--- 8. RPC initialize_backfill_snapshot ---'
+-- 8. RPC initialize_backfill_snapshot
 CREATE OR REPLACE FUNCTION public.initialize_backfill_snapshot(
     p_max_age_days INT DEFAULT 90
 )
@@ -434,7 +434,7 @@ BEGIN
 END;
 $$;
 
-\echo '--- 9. RPC claim_backfill_batch ---'
+-- 9. RPC claim_backfill_batch
 CREATE OR REPLACE FUNCTION public.claim_backfill_batch(
     p_batch_size INT DEFAULT 50,
     p_lease_seconds INT DEFAULT 300
@@ -556,7 +556,7 @@ BEGIN
 END;
 $$;
 
-\echo '--- 10. RPC commit_backfill_batch ---'
+-- 10. RPC commit_backfill_batch
 CREATE OR REPLACE FUNCTION public.commit_backfill_batch(
     p_batch_id UUID,
     p_results JSONB
@@ -758,7 +758,7 @@ BEGIN
 END;
 $$;
 
-\echo '--- 11. RPC process_live_alert_matches (B-01: Temporalidade Soberana no SQL) ---'
+-- 11. RPC process_live_alert_matches (B-01: Temporalidade Soberana no SQL)
 CREATE OR REPLACE FUNCTION public.process_live_alert_matches(
     p_alert_id UUID,
     p_job_ids UUID[]
@@ -900,7 +900,7 @@ BEGIN
 END;
 $$;
 
-\echo '--- 12. RPC purge_user_account_gdpr (B-02: Purga Relacional Atómica) ---'
+-- 12. RPC purge_user_account_gdpr (B-02: Purga Relacional Atómica)
 CREATE OR REPLACE FUNCTION public.purge_user_account_gdpr(p_target_uid UUID)
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -928,6 +928,7 @@ BEGIN
     DELETE FROM public.community_interactions WHERE user_id = p_target_uid;
     DELETE FROM public.user_follows WHERE follower_id = p_target_uid OR following_id = p_target_uid;
     DELETE FROM public.reports WHERE reporter_id = p_target_uid OR target_user_id = p_target_uid;
+    DELETE FROM public.comment_likes WHERE user_id = p_target_uid;
     DELETE FROM public.comments WHERE author_id = p_target_uid;
     DELETE FROM public.stories WHERE author_id = p_target_uid;
     DELETE FROM public.posts WHERE author_id = p_target_uid;
@@ -941,7 +942,7 @@ EXCEPTION
 END;
 $$;
 
-\echo '--- 12.5. ACL: REVOKE/GRANT Explícito das RPCs Privilegiadas ---'
+-- 12.5. ACL: REVOKE/GRANT Explícito das RPCs Privilegiadas
 -- Por omissão, o PostgreSQL concede EXECUTE a PUBLIC em novas funções.
 -- Revogação e concessão explícita seguindo o padrão do projecto MIRA.
 

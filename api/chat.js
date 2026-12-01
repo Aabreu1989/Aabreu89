@@ -793,7 +793,8 @@ ${userProfileBlock}
         ? `Professional Translation: Translate the following text to ${lang}. Output ONLY the translated text, no comments or greetings.`
         : (SYSTEM_PROMPTS[lang] || SYSTEM_PROMPTS['PT']);
 
-    const modelId = 'gemini-3.6-flash';
+    const MODEL_FALLBACK_CHAIN = ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'];
+    let modelId = MODEL_FALLBACK_CHAIN[0];
     
     // 🧬 3. SMART HISTORY MERGER (V1.7M - Amanda Abreu Standards)
     let processedHistory = [];
@@ -825,130 +826,165 @@ ${userProfileBlock}
     // Intelligence Retention
     const finalHistory = processedHistory.slice(-24);
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${apiKey}`;
     const t0 = Date.now();
     const requestId = 'gemini_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9);
     const effectiveUserId = profileContext?.userId || req.body?.userId || null;
     const effectiveGuestId = !effectiveUserId ? (req.body?.guestId || req.body?.guest_id || 'guest') : null;
-    
-    try {
-        const response = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                system_instruction: { parts: [{ text: systemInstruction }] },
-                contents: [...finalHistory, { role: "user", parts: [{ text: prompt || "Olá!" }] }],
-                generationConfig: {
-                    maxOutputTokens: 1700
-                }
-            })
-        });
-
-        const latencyMs = Date.now() - t0;
-        const data = await response.json();
-        
-        if (!response.ok) {
-            const status = response.status;
-            let errorType = 'ERROR';
-            if (status === 429) errorType = 'QUOTA_EXCEEDED';
-            else if (status === 503) errorType = 'UNAVAILABLE';
-            else if (status === 400) errorType = 'INVALID_REQUEST';
-
-            console.warn(`⚠️ [MIRA CHAT] Gemini ${status} (${errorType}): ${data.error?.message || 'Error'}, switching to local fallback`);
-
-            await recordApiTelemetry({
-                requestId,
-                userId: effectiveUserId,
-                guestId: effectiveGuestId,
-                model: modelId,
-                status: status === 429 ? '429' : (status >= 500 ? '5xx' : 'error'),
-                promptTokens: 0,
-                candidateTokens: 0,
-                totalTokens: 0,
-                latencyMs,
-                httpStatus: status,
-                errorCode: errorType,
-                errorMessage: data.error?.message || 'Gemini API Error',
-                finishReason: null
-            });
-
-            return res.status(200).json({
-                success: false,
-                fallbackRequired: true,
-                errorType,
-                error: data.error?.message || 'Gemini API Error',
-                source: 'local_fallback',
-                provider: 'none',
-                model: 'none',
-                reason: `Gemini ${status} (${errorType}): ${data.error?.message || 'Error'}`
-            });
+    const requestBodyPayload = JSON.stringify({
+        system_instruction: { parts: [{ text: systemInstruction }] },
+        contents: [...finalHistory, { role: "user", parts: [{ text: prompt || "Olá!" }] }],
+        generationConfig: {
+            maxOutputTokens: 1700
         }
+    });
 
-        const candidate = data.candidates?.[0];
-        const textOutput = candidate?.content?.parts?.[0]?.text;
-        const finishReason = candidate?.finishReason || 'STOP';
-        const promptTokens = data.usageMetadata?.promptTokenCount || 0;
-        const candidateTokens = data.usageMetadata?.candidatesTokenCount || 0;
-        const totalTokens = data.usageMetadata?.totalTokenCount || 0;
+    let lastFailure = { status: 500, errorType: 'ERROR', message: 'Gemini API Error' };
 
-        if (!textOutput) {
-            console.warn(`⚠️ [MIRA CHAT] Gemini empty response, switching to local fallback`);
+    try {
+        for (let idx = 0; idx < MODEL_FALLBACK_CHAIN.length; idx++) {
+            const candidateModel = MODEL_FALLBACK_CHAIN[idx];
+            modelId = candidateModel;
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${candidateModel}:generateContent?key=${apiKey}`;
+            const attemptStart = Date.now();
+
+            let response;
+            let data = {};
+            try {
+                response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: requestBodyPayload,
+                    signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined
+                });
+                data = await response.json().catch(() => ({}));
+            } catch (netErr) {
+                const isLast = idx === MODEL_FALLBACK_CHAIN.length - 1;
+                console.warn(`⚠️ [MIRA CHAT] Erro de rede/timeout em ${candidateModel}: ${netErr.message}${isLast ? '' : ' — tentando modelo fallback...'}`);
+                lastFailure = { status: 504, errorType: 'TIMEOUT', message: netErr.message };
+                if (!isLast) continue;
+                throw netErr;
+            }
+
+            const attemptLatencyMs = Date.now() - attemptStart;
+
+            if (!response.ok) {
+                const status = response.status;
+                let errorType = 'ERROR';
+                if (status === 429) errorType = 'QUOTA_EXCEEDED';
+                else if (status === 503) errorType = 'UNAVAILABLE';
+                else if (status === 400) errorType = 'INVALID_REQUEST';
+
+                lastFailure = { status, errorType, message: data.error?.message || 'Gemini API Error' };
+                const isRetryable = [404, 429, 500, 502, 503, 504].includes(status);
+                const hasNextModel = idx < MODEL_FALLBACK_CHAIN.length - 1;
+
+                if (isRetryable && hasNextModel) {
+                    console.warn(`⚠️ [MIRA CHAT] ${candidateModel} devolveu ${status} (${errorType}) — a alternar para fallback ${MODEL_FALLBACK_CHAIN[idx + 1]}`);
+                    continue;
+                }
+
+                console.warn(`⚠️ [MIRA CHAT] Gemini ${status} (${errorType}) em ${candidateModel}: ${lastFailure.message}, switching to local fallback`);
+
+                await recordApiTelemetry({
+                    requestId,
+                    userId: effectiveUserId,
+                    guestId: effectiveGuestId,
+                    model: candidateModel,
+                    status: status === 429 ? '429' : (status >= 500 ? '5xx' : 'error'),
+                    promptTokens: 0,
+                    candidateTokens: 0,
+                    totalTokens: 0,
+                    latencyMs: Date.now() - t0,
+                    httpStatus: status,
+                    errorCode: errorType,
+                    errorMessage: lastFailure.message,
+                    finishReason: null
+                });
+
+                return res.status(200).json({
+                    success: false,
+                    fallbackRequired: true,
+                    errorType,
+                    error: lastFailure.message,
+                    source: 'local_fallback',
+                    provider: 'none',
+                    model: 'none',
+                    reason: `Gemini ${status} (${errorType}): ${lastFailure.message}`
+                });
+            }
+
+            const candidate = data.candidates?.[0];
+            const textOutput = candidate?.content?.parts?.[0]?.text;
+            const finishReason = candidate?.finishReason || 'STOP';
+            const promptTokens = data.usageMetadata?.promptTokenCount || 0;
+            const candidateTokens = data.usageMetadata?.candidatesTokenCount || 0;
+            const totalTokens = data.usageMetadata?.totalTokenCount || 0;
+
+            if (!textOutput) {
+                const hasNextModel = idx < MODEL_FALLBACK_CHAIN.length - 1;
+                if (hasNextModel) {
+                    console.warn(`⚠️ [MIRA CHAT] Resposta vazia de ${candidateModel} — a alternar para fallback ${MODEL_FALLBACK_CHAIN[idx + 1]}`);
+                    continue;
+                }
+
+                console.warn(`⚠️ [MIRA CHAT] Gemini empty response, switching to local fallback`);
+
+                await recordApiTelemetry({
+                    requestId,
+                    userId: effectiveUserId,
+                    guestId: effectiveGuestId,
+                    model: candidateModel,
+                    status: 'empty_response',
+                    promptTokens,
+                    candidateTokens,
+                    totalTokens,
+                    latencyMs: Date.now() - t0,
+                    httpStatus: 200,
+                    errorCode: 'EMPTY_RESPONSE',
+                    errorMessage: 'Resposta vazia do Gemini',
+                    finishReason
+                });
+
+                return res.status(200).json({
+                    success: false,
+                    fallbackRequired: true,
+                    errorType: 'EMPTY_RESPONSE',
+                    error: 'Resposta vazia do Gemini',
+                    source: 'local_fallback',
+                    provider: 'none',
+                    model: 'none',
+                    reason: 'Resposta vazia da Google Gemini API'
+                });
+            }
 
             await recordApiTelemetry({
                 requestId,
                 userId: effectiveUserId,
                 guestId: effectiveGuestId,
-                model: modelId,
-                status: 'empty_response',
+                model: candidateModel,
+                status: 'success',
                 promptTokens,
                 candidateTokens,
                 totalTokens,
-                latencyMs,
+                latencyMs: attemptLatencyMs,
                 httpStatus: 200,
-                errorCode: 'EMPTY_RESPONSE',
-                errorMessage: 'Resposta vazia do Gemini',
+                errorCode: null,
+                errorMessage: null,
                 finishReason
             });
 
+            console.log(`⚡ [MIRA CHAT] source=gemini provider=google model=${candidateModel} tokens=${totalTokens} status=200 finishReason=${finishReason}`);
             return res.status(200).json({
-                success: false,
-                fallbackRequired: true,
-                errorType: 'EMPTY_RESPONSE',
-                error: 'Resposta vazia do Gemini',
-                source: 'local_fallback',
-                provider: 'none',
-                model: 'none',
-                reason: 'Resposta vazia da Google Gemini API'
+                text: textOutput,
+                source: 'gemini',
+                provider: 'google',
+                category: 'Soberana',
+                model: candidateModel,
+                success: true,
+                finishReason,
+                usageMetadata: data.usageMetadata || null
             });
         }
-
-        await recordApiTelemetry({
-            requestId,
-            userId: effectiveUserId,
-            guestId: effectiveGuestId,
-            model: modelId,
-            status: 'success',
-            promptTokens,
-            candidateTokens,
-            totalTokens,
-            latencyMs,
-            httpStatus: 200,
-            errorCode: null,
-            errorMessage: null,
-            finishReason
-        });
-
-        console.log(`⚡ [MIRA CHAT] source=gemini provider=google model=${modelId} tokens=${totalTokens} status=200 finishReason=${finishReason}`);
-        return res.status(200).json({
-            text: textOutput,
-            source: 'gemini',
-            provider: 'google',
-            category: 'Soberana',
-            model: modelId,
-            success: true,
-            finishReason,
-            usageMetadata: data.usageMetadata || null
-        });
     } catch (err) {
         const latencyMs = Date.now() - t0;
         console.error(`❌ [MIRA CHAT EXCEPTION]`, err.message);

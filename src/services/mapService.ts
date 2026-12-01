@@ -20,6 +20,14 @@ export const mapService = {
             throw error;
         }
 
+        // 🗺️ Gamificação & Selo Guia Local (non-blocking)
+        try {
+            const { gamificationService } = await import('./gamificationService');
+            await gamificationService.earnPoints(userId, 'service_reviewed', 'Avaliação de Serviço Local', serviceId);
+        } catch (gErr) {
+            console.warn('MIRA: Aviso ao atribuir pontos/selo guia_local:', gErr);
+        }
+
         return data;
     },
 

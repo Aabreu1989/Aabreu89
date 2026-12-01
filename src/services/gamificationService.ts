@@ -8,7 +8,7 @@ import { BadgeId, BadgeRegistryItem, UserBadgeConcession } from '../types';
  * 🏆 MIRA V2026.GOLD — CATÁLOGO SOBERANO ÚNICO
  * Esta é a única fonte de verdade do catálogo oficial.
  * Nenhum componente, serviço ou query pode definir uma lista alternativa.
- * guia_local: incluído no catálogo, sem gatilho ativo até o módulo de mapa existir.
+ * guia_local: ativado automaticamente após consultar 3+ serviços locais ou submeter 1+ avaliação.
  */
 export const CANONICAL_12 = [
     'pioneiro',
@@ -41,7 +41,21 @@ export const DEFAULT_GAMIFICATION_RULES: Record<string, number> = {
     simulator_completed: 10,
     job_viewed: 5,
     service_viewed: 10,
+    service_reviewed: 15,
+    course_accessed: 10,
+    document_generated: 50,
     chat_daily_query: 5
+};
+
+const LEGACY_ACTION_MAP: Record<string, string> = {
+    'Publicação de Post': 'publish_post',
+    'Comentário em Post': 'add_comment',
+    'Seguir Utilizador': 'follow_user',
+    'Aprendizagem': 'course_accessed',
+    'Documentos': 'document_generated',
+    'Comunidade': 'publish_post',
+    'Verificação CEO': 'curate_guide',
+    'Avaliação de Serviço Local': 'service_reviewed'
 };
 
 export const gamificationService = {
@@ -72,10 +86,15 @@ export const gamificationService = {
     async earnPoints(userId: string, actionKeyOrAmount: string | number, reason?: string, entityId?: string): Promise<number | null> {
         if (!userId) return null;
 
-        const actionKey = typeof actionKeyOrAmount === 'string' ? actionKeyOrAmount : (reason || 'publish_post');
+        const rawKey = typeof actionKeyOrAmount === 'string'
+            ? actionKeyOrAmount
+            : (reason ? (LEGACY_ACTION_MAP[reason] || reason) : 'publish_post');
+        const actionKey = LEGACY_ACTION_MAP[rawKey] || rawKey;
         const reasonText = reason || `Ação: ${actionKey}`;
 
-        // 🛡️ TRAVA DE OTIMIZAÇÃO DE UX (Client Lock): Evita requests redundantes
+        // 🛡️ TRAVA DE OTIMIZAÇÃO DE UX (Client Lock):
+        // Apenas para ações deduplicáveis (com data/entityId) e APENAS gravada APÓS confirmação 200 OK do servidor!
+        let clientLockKey: string | null = null;
         try {
             const lisbonDate = new Intl.DateTimeFormat('en-CA', {
                 timeZone: 'Europe/Lisbon',
@@ -84,42 +103,48 @@ export const gamificationService = {
                 day: '2-digit'
             }).format(new Date());
 
-            let clientLockKey = `mira_xp_${userId}_${actionKey}`;
             if (actionKey === 'chat_daily_query') {
                 clientLockKey = `mira_xp_${userId}_chat_${lisbonDate}`;
             } else if (actionKey === 'simulator_completed') {
                 clientLockKey = `mira_xp_${userId}_sim_${entityId || 'salary'}_${lisbonDate}`;
+            } else if (actionKey === 'course_accessed' && entityId) {
+                clientLockKey = `mira_xp_${userId}_course_${entityId}_${lisbonDate}`;
+            } else if (actionKey === 'document_generated' && entityId) {
+                clientLockKey = `mira_xp_${userId}_doc_${entityId}_${lisbonDate}`;
             } else if (entityId) {
                 clientLockKey = `mira_xp_${userId}_${actionKey}_${entityId}`;
             }
 
-            const lastAwarded = localStorage.getItem(clientLockKey) || sessionStorage.getItem(clientLockKey);
-            if (lastAwarded) {
-                // Já registrado localmente hoje/sessão
-                return null;
+            if (clientLockKey) {
+                const lastAwarded = localStorage.getItem(clientLockKey) || sessionStorage.getItem(clientLockKey);
+                if (lastAwarded) {
+                    return null;
+                }
             }
-            localStorage.setItem(clientLockKey, new Date().toISOString());
         } catch (e) {}
 
         try {
-            // Verificar token de sessão
-            const { data: sessionData } = await supabase.auth.getSession();
-            const token = sessionData?.session?.access_token;
+            // Verificar e renovar token de sessão se necessário
+            let sessionRes = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+            let token = sessionRes.data.session?.access_token || '';
 
-            if (!token) {
-                console.warn('MIRA: Sessão não encontrada ao atribuir pontos.');
-                return null;
+            if (!token || (sessionRes.data.session?.expires_at && sessionRes.data.session.expires_at < (Date.now() / 1000) + 30)) {
+                const refreshRes = await supabase.auth.refreshSession().catch(() => ({ data: { session: null } }));
+                if (refreshRes.data.session?.access_token) {
+                    token = refreshRes.data.session.access_token;
+                }
             }
+
+            const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+            if (token) headers['Authorization'] = `Bearer ${token}`;
 
             // Invocar Gateway soberano de comunidade (/api/community)
             const response = await fetch('/api/community', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
+                headers,
                 body: JSON.stringify({
                     action: 'earn_points',
+                    reqUserId: userId,
                     actionKey: actionKey,
                     reason: reasonText,
                     entityId: entityId || null
@@ -134,6 +159,10 @@ export const gamificationService = {
 
             const data = await response.json();
             if (data.success && typeof data.reputation === 'number') {
+                // 🛡️ Só grava client lock APÓS confirmação real do servidor!
+                if (clientLockKey) {
+                    try { localStorage.setItem(clientLockKey, new Date().toISOString()); } catch (_) {}
+                }
                 if (data.pointsEarned > 0) {
                     analytics.track('points_earned', userId, reasonText, { pointsEarned: data.pointsEarned });
                 }
@@ -143,6 +172,52 @@ export const gamificationService = {
             return null;
         } catch (err) {
             console.error('MIRA Gamification Error:', err);
+            return null;
+        }
+    },
+
+    /**
+     * 🏆 SINCRONIZAÇÃO SERVER-SIDE CANÓNICA DE MEDALHAS (/api/community sync_badges)
+     * Executa com service_role no servidor: imune a RLS, atribui pioneiro + marcos + guia_local.
+     */
+    async syncMyBadges(userId: string, silent = false): Promise<{
+        newlyAwarded: string[];
+        badges: { badge_id: string; awarded_at: string }[];
+    } | null> {
+        if (!userId) return null;
+        try {
+            let sessionRes = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+            let token = sessionRes.data.session?.access_token || '';
+            if (!token || (sessionRes.data.session?.expires_at && sessionRes.data.session.expires_at < (Date.now() / 1000) + 30)) {
+                const refreshRes = await supabase.auth.refreshSession().catch(() => ({ data: { session: null } }));
+                if (refreshRes.data.session?.access_token) {
+                    token = refreshRes.data.session.access_token;
+                }
+            }
+
+            const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+            if (token) headers['Authorization'] = `Bearer ${token}`;
+
+            const res = await fetch('/api/community', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({
+                    action: 'sync_badges',
+                    reqUserId: userId,
+                    silent
+                })
+            });
+
+            if (!res.ok) return null;
+            const data = await res.json().catch(() => null);
+            if (!data?.success) return null;
+
+            return {
+                newlyAwarded: Array.isArray(data.newlyAwarded) ? data.newlyAwarded : [],
+                badges: Array.isArray(data.badges) ? data.badges : []
+            };
+        } catch (err) {
+            console.warn('⚠️ [MIRA Gamification] Aviso em syncMyBadges:', err);
             return null;
         }
     },
@@ -284,12 +359,21 @@ export const gamificationService = {
      */
     async autoAwardBadges(userId: string, reputation: number, isVerifiedParam?: boolean): Promise<string[]> {
         if (!userId) return [];
+
+        // 🛡️ VIA 1 (SOBERANA — SERVER-SIDE): Delega ao gateway /api/community (service_role, imune a RLS)
+        const serverSync = await this.syncMyBadges(userId, false);
+        if (serverSync) {
+            serverSync.newlyAwarded.forEach(badgeId => {
+                analytics.track('badge_awarded', userId, 'system', { badge_id: badgeId });
+            });
+            return serverSync.newlyAwarded;
+        }
         
+        // 🛡️ VIA 2 (FALLBACK CLIENT): Apenas se o gateway estiver indisponível
         const newBadges: string[] = [];
         
-        // 🛡️ REGRAS SOBERANAS E VERIFICÁVEIS: Nenhuma atribuição indiscriminada
-        // Apenas marcos quantitativos de reputação ou verificação oficial comprovada
         const milestones = [
+            { id: 'pioneiro',          threshold: 0,   always: true, name: 'Membro Pioneiro',       icon_emoji: '⭐' },
             { id: 'coracao',           threshold: 10,  name: 'Coração da Tribo',     icon_emoji: '❤️' },
             { id: 'curador',           threshold: 50,  name: 'Curador de Conteúdo',  icon_emoji: '🔍' },
             { id: 'mestre_docs',       threshold: 80,  name: 'Mestre dos Documentos',icon_emoji: '📚' },
@@ -303,7 +387,9 @@ export const gamificationService = {
 
         for (const milestone of milestones) {
             let isEligible = false;
-            if (milestone.requireVerified) {
+            if ((milestone as any).always) {
+                isEligible = true;
+            } else if (milestone.requireVerified) {
                 isEligible = !!isVerifiedParam;
             } else if (reputation >= milestone.threshold) {
                 isEligible = true;

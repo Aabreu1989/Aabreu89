@@ -48,7 +48,7 @@ export const followService = {
 
         try {
             const { gamificationService } = await import('./gamificationService');
-            const newRep = await gamificationService.earnPoints(followerId, 5, 'Seguir Utilizador');
+            const newRep = await gamificationService.earnPoints(followerId, 'follow_user', 'Seguir Utilizador', followedId);
             if (newRep !== null) {
                 await gamificationService.autoAwardBadges(followerId, newRep);
             }
