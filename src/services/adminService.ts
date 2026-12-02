@@ -87,6 +87,24 @@ async function ensureAdminSession(): Promise<boolean> {
     }
 }
 
+async function getFreshAdminToken(forceRefresh = false): Promise<string | undefined> {
+    try {
+        let { data: { session } } = await supabase.auth.getSession();
+        const isExpiringSoon = !session?.access_token ||
+            (typeof session.expires_at === 'number' && session.expires_at < Math.floor(Date.now() / 1000) + 60);
+
+        if (forceRefresh || isExpiringSoon) {
+            const { data: refreshData } = await supabase.auth.refreshSession().catch(() => ({ data: { session: null } }));
+            if (refreshData?.session?.access_token) {
+                session = refreshData.session;
+            }
+        }
+        return session?.access_token;
+    } catch (_) {
+        return undefined;
+    }
+}
+
 export const adminService: AdminService = {
     async fetchUsers(
         page: number = 0, 
@@ -94,26 +112,33 @@ export const adminService: AdminService = {
         searchTerm: string = '', 
         statusFilter: 'all' | 'active' | 'blocked' | 'verified' = 'all'
     ): Promise<{ users: User[], total: number }> {
-        let sessionToken: string | undefined;
-        try {
-            const { data: { session } } = await supabase.auth.getSession();
-            sessionToken = session?.access_token;
-        } catch (_) {}
+        const apiUrl = import.meta.env.VITE_API_URL || '';
+        const searchParam = encodeURIComponent(searchTerm.trim());
+        const endpoint = `${apiUrl}/api/admin?action=list-users&page=${page}&limit=${pageSize}&search=${searchParam}&status=${statusFilter}`;
 
-        // 1. Tentar via API Soberana /api/admin
+        let apiStatus = 0;
+
+        // 1. Tentar via API Soberana /api/admin (com refresh proativo + retry automático em 401)
         try {
-            const headers: Record<string, string> = { 
-                'Content-Type': 'application/json'
+            let sessionToken = await getFreshAdminToken(false);
+            const buildHeaders = (tok?: string) => {
+                const h: Record<string, string> = { 'Content-Type': 'application/json' };
+                if (tok) h['Authorization'] = `Bearer ${tok}`;
+                return h;
             };
-            if (sessionToken) {
-                headers['Authorization'] = `Bearer ${sessionToken}`;
+
+            let res = await fetch(endpoint, { method: 'GET', headers: buildHeaders(sessionToken) });
+            apiStatus = res.status;
+
+            if (res.status === 401) {
+                const refreshedToken = await getFreshAdminToken(true);
+                if (refreshedToken && refreshedToken !== sessionToken) {
+                    sessionToken = refreshedToken;
+                    res = await fetch(endpoint, { method: 'GET', headers: buildHeaders(sessionToken) });
+                    apiStatus = res.status;
+                }
             }
 
-            const apiUrl = import.meta.env.VITE_API_URL || '';
-            const searchParam = encodeURIComponent(searchTerm.trim());
-            const endpoint = `${apiUrl}/api/admin?action=list-users&page=${page}&limit=${pageSize}&search=${searchParam}&status=${statusFilter}`;
-
-            const res = await fetch(endpoint, { method: 'GET', headers });
             if (res.ok && res.status === 200) {
                 const json = await res.json();
                 if (json && Array.isArray(json.users)) {
@@ -127,7 +152,7 @@ export const adminService: AdminService = {
             console.warn('[MIRA Admin] /api/admin list-users indisponível, a executar consulta direta a public.profiles:', apiErr);
         }
 
-        // 2. Fallback direto Supabase (Resiliência Soberana)
+        // 2. Fallback direto Supabase (Resiliência Soberana — apenas se sessão JWT estiver ativa)
         try {
             const from = page * pageSize;
             const to = from + pageSize - 1;
@@ -140,13 +165,15 @@ export const adminService: AdminService = {
 
             if (statusFilter === 'blocked') {
                 query = query.eq('account_status', 'blocked');
+            } else if (statusFilter === 'active') {
+                query = query.or('account_status.is.null,account_status.neq.blocked');
             } else if (statusFilter === 'verified') {
                 query = query.eq('is_verified', true);
             }
 
             const { data: rawData, count, error } = await query.order('created_at', { ascending: false }).range(from, to);
 
-            if (!error && Array.isArray(rawData)) {
+            if (!error && Array.isArray(rawData) && (rawData.length > 0 || apiStatus !== 401)) {
                 const users: User[] = rawData.map((u: any) => {
                     const userEmail = u.email || 'Sem email';
                     const userName = u.name || u.full_name || u.username || (u.email ? u.email.split('@')[0] : 'Membro');
@@ -178,27 +205,36 @@ export const adminService: AdminService = {
             console.error('[MIRA Admin] Erro no fallback direto de profiles:', dbErr);
         }
 
+        // 🛡️ NUNCA devolver lista vazia silenciosamente quando houve 401: sinalizar erro de sessão claro para a UI
+        if (apiStatus === 401) {
+            const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+            throw new Error(session?.user ? 'ADMIN_UNAUTHORIZED' : 'AUTH_REQUIRED');
+        }
+
         return { users: [], total: 0 };
     },
 
     async fetchUserFilterCounts(): Promise<{ total: number; active: number; blocked: number; verified: number }> {
-        let sessionToken: string | undefined;
-        try {
-            const { data: { session } } = await supabase.auth.getSession();
-            sessionToken = session?.access_token;
-        } catch (_) {}
+        const apiUrl = import.meta.env.VITE_API_URL || '';
+        const endpoint = `${apiUrl}/api/admin?action=user-filter-counts`;
 
-        // 1. Tentar via API Soberana /api/admin
+        // 1. Tentar via API Soberana /api/admin (com refresh proativo + retry em 401)
         try {
-            const headers: Record<string, string> = { 
-                'Content-Type': 'application/json'
+            let sessionToken = await getFreshAdminToken(false);
+            const buildHeaders = (tok?: string) => {
+                const h: Record<string, string> = { 'Content-Type': 'application/json' };
+                if (tok) h['Authorization'] = `Bearer ${tok}`;
+                return h;
             };
-            if (sessionToken) {
-                headers['Authorization'] = `Bearer ${sessionToken}`;
+
+            let res = await fetch(endpoint, { method: 'GET', headers: buildHeaders(sessionToken) });
+            if (res.status === 401) {
+                const refreshedToken = await getFreshAdminToken(true);
+                if (refreshedToken && refreshedToken !== sessionToken) {
+                    res = await fetch(endpoint, { method: 'GET', headers: buildHeaders(refreshedToken) });
+                }
             }
 
-            const apiUrl = import.meta.env.VITE_API_URL || '';
-            const res = await fetch(`${apiUrl}/api/admin?action=user-filter-counts`, { method: 'GET', headers });
             if (res.ok && res.status === 200) {
                 const json = await res.json();
                 if (json && json.filterCounts) {
@@ -248,8 +284,7 @@ export const adminService: AdminService = {
 
         // 1. Tentar via API Soberana Vercel (/api/admin?action=delete-user)
         try {
-            const session = (await supabase.auth.getSession()).data.session;
-            const sessionToken = session?.access_token;
+            const sessionToken = await getFreshAdminToken(false);
             const headers: Record<string, string> = { 'Content-Type': 'application/json' };
             if (sessionToken) {
                 headers['Authorization'] = `Bearer ${sessionToken}`;

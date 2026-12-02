@@ -919,10 +919,31 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 </tr>
                                             ) : authError ? (
                                                 <tr>
-                                                    <td colSpan={5} className="px-6 py-12 text-center text-amber-400/80 text-xs font-bold uppercase tracking-wider">
-                                                        <div className="flex flex-col items-center justify-center gap-2">
+                                                    <td colSpan={5} className="px-6 py-12 text-center text-amber-400/90 text-xs font-bold uppercase tracking-wider">
+                                                        <div className="flex flex-col items-center justify-center gap-3">
                                                             <ShieldAlert size={24} className="text-amber-400" />
-                                                            <span>{authError === 'AUTH_REQUIRED' ? 'Sessão administrativa necessária para consultar utilizadores.' : 'Acesso não autorizado ao módulo de utilizadores.'}</span>
+                                                            <span>{authError === 'AUTH_REQUIRED' ? 'Sessão administrativa expirada. Renova a sessão ou faz login novamente para ver os utilizadores.' : 'Acesso não autorizado ao módulo de utilizadores.'}</span>
+                                                            <div className="flex gap-2 mt-1">
+                                                                <button
+                                                                    onClick={async () => {
+                                                                        await supabase.auth.refreshSession().catch(() => {});
+                                                                        loadData(true, 'users');
+                                                                    }}
+                                                                    className="px-4 py-2 rounded-xl bg-[#FF8C00] text-white text-[10px] font-black uppercase tracking-widest hover:bg-orange-600 transition-all"
+                                                                >
+                                                                    Tentar Novamente
+                                                                </button>
+                                                                <button
+                                                                    onClick={async () => {
+                                                                        await supabase.auth.signOut().catch(() => {});
+                                                                        localStorage.removeItem('mira_user');
+                                                                        window.location.reload();
+                                                                    }}
+                                                                    className="px-4 py-2 rounded-xl bg-white/10 text-white text-[10px] font-black uppercase tracking-widest hover:bg-white/20 transition-all"
+                                                                >
+                                                                    Fazer Login Novamente
+                                                                </button>
+                                                            </div>
                                                         </div>
                                                     </td>
                                                 </tr>
@@ -1021,9 +1042,30 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         </div>
                                     )}
                                     {authError && !loadingUsers && (
-                                        <div className="p-8 text-center text-amber-400/90 text-xs font-bold uppercase tracking-wider bg-amber-500/10 rounded-3xl border border-amber-500/20 flex flex-col items-center justify-center gap-2">
+                                        <div className="p-8 text-center text-amber-400/90 text-xs font-bold uppercase tracking-wider bg-amber-500/10 rounded-3xl border border-amber-500/20 flex flex-col items-center justify-center gap-3">
                                             <ShieldAlert size={24} className="text-amber-400" />
-                                            <span>{authError === 'AUTH_REQUIRED' ? 'Sessão administrativa necessária para consultar utilizadores.' : 'Acesso não autorizado ao módulo de utilizadores.'}</span>
+                                            <span>{authError === 'AUTH_REQUIRED' ? 'Sessão administrativa expirada. Renova a sessão ou faz login novamente para ver os utilizadores.' : 'Acesso não autorizado ao módulo de utilizadores.'}</span>
+                                            <div className="flex flex-wrap justify-center gap-2 mt-1">
+                                                <button
+                                                    onClick={async () => {
+                                                        await supabase.auth.refreshSession().catch(() => {});
+                                                        loadData(true, 'users');
+                                                    }}
+                                                    className="px-4 py-2.5 rounded-xl bg-[#FF8C00] text-white text-[10px] font-black uppercase tracking-widest"
+                                                >
+                                                    Tentar Novamente
+                                                </button>
+                                                <button
+                                                    onClick={async () => {
+                                                        await supabase.auth.signOut().catch(() => {});
+                                                        localStorage.removeItem('mira_user');
+                                                        window.location.reload();
+                                                    }}
+                                                    className="px-4 py-2.5 rounded-xl bg-white/10 text-white text-[10px] font-black uppercase tracking-widest"
+                                                >
+                                                    Fazer Login Novamente
+                                                </button>
+                                            </div>
                                         </div>
                                     )}
                                     {users.length === 0 && !loadingUsers && !authError && (

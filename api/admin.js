@@ -37,32 +37,41 @@ const ADMIN_EMAILS = [
 
 // ─── HELPER: Verificar Admin ──────────────────────────────────────────────────
 async function verifyAdmin(req) {
-  const authHeader = req.headers.authorization;
-  const isLocalDev = !process.env.VERCEL && process.env.NODE_ENV !== 'production' && (req.headers.host?.startsWith('localhost') || req.headers.host?.startsWith('127.0.0.1'));
+  const authHeader = req.headers.authorization || req.headers.Authorization || '';
+  const host = String(req.headers.host || '');
+  const isPrivateLan = /^(localhost|127\.0\.0\.1|10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(host);
+  const isLocalDev = !process.env.VERCEL && process.env.NODE_ENV !== 'production' && isPrivateLan;
 
-  if (authHeader?.startsWith('Bearer ')) {
-    const token = authHeader.replace('Bearer ', '').trim();
+  const supabaseAdmin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { autoRefreshToken: false, persistSession: false } });
+
+  if (/^Bearer\s+/i.test(authHeader)) {
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
     if (token && token !== 'undefined' && token !== 'null' && token !== 'local-admin-bypass') {
-      const supabaseAnon  = createClient(SUPABASE_URL, ANON_KEY,     { auth: { autoRefreshToken: false, persistSession: false } });
-      const supabaseAdmin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { autoRefreshToken: false, persistSession: false } });
+      try {
+        // 🛡️ Validar JWT diretamente via supabaseAdmin (SERVICE_ROLE) — imune a divergência de ANON_KEY
+        const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
+        if (user && !error) {
+          const uEmail = (user.email || '').toLowerCase().trim();
+          const isEmailAdmin = uEmail === ADMIN_EMAIL || ADMIN_EMAILS.includes(uEmail) || ADMIN_USER_IDS.includes(user.id);
+          if (isEmailAdmin) return { user, supabaseAdmin };
 
-      const { data: { user }, error } = await supabaseAnon.auth.getUser(token);
-      if (user && !error) {
-        const uEmail = user.email?.toLowerCase().trim();
-        const isEmailAdmin = uEmail === ADMIN_EMAIL || ADMIN_EMAILS.includes(uEmail) || ADMIN_USER_IDS.includes(user.id);
-        if (isEmailAdmin) return { user, supabaseAdmin };
+          if (user.app_metadata?.role === 'admin' || user.user_metadata?.role === 'admin') {
+            return { user, supabaseAdmin };
+          }
 
-        const { data: profile } = await supabaseAdmin.from('profiles').select('role').eq('id', user.id).maybeSingle();
-        if (profile?.role === 'admin' || profile?.role === 'ceo') {
-          return { user, supabaseAdmin };
+          const { data: profile } = await supabaseAdmin.from('profiles').select('role').eq('id', user.id).maybeSingle();
+          if (profile?.role === 'admin' || profile?.role === 'ceo') {
+            return { user, supabaseAdmin };
+          }
         }
+      } catch (verifyErr) {
+        console.warn('[MIRA ADMIN] Aviso ao validar JWT admin:', verifyErr?.message || verifyErr);
       }
     }
   }
 
-  // Se for ambiente local de desenvolvimento (localhost/127.0.0.1)
+  // Se for ambiente local de desenvolvimento (localhost / LAN dev server — NUNCA na Vercel)
   if (isLocalDev) {
-    const supabaseAdmin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { autoRefreshToken: false, persistSession: false } });
     return { user: { id: '00000000-0000-0000-0000-000000000001', email: ADMIN_EMAIL, role: 'admin' }, supabaseAdmin };
   }
 
@@ -620,6 +629,8 @@ export default async function handler(req, res) {
 
       if (statusFilter === 'blocked') {
         query = query.eq('account_status', 'blocked');
+      } else if (statusFilter === 'active') {
+        query = query.or('account_status.is.null,account_status.neq.blocked');
       } else if (statusFilter === 'verified') {
         query = query.eq('is_verified', true);
       }
