@@ -11,6 +11,7 @@ import {
     deriveCanonicalRecurrenceMetrics
 } from '../config/telemetryBaselines';
 import { ADMIN_USER_IDS } from '../utils/adminUtils';
+import { isJobWithinRetentionWindow, purgeExpiredJobs } from '../config/jobRetention';
 
 export interface AdminService {
 
@@ -274,7 +275,7 @@ export const adminService: AdminService = {
 
 
     async bootstrapAimaKnowledge(): Promise<void> {
-        const entries = [{ topic: 'AIMA imigração', category: 'vistos_aima', content: 'As novas diretrizes AIMA para 2026 focam na regulação central.' }];
+        const entries = [{ topic: 'AIMA imigração', category: 'vistos_aima', information: 'As novas diretrizes AIMA para 2026 focam na regulação central.', is_verified: false }];
         await supabase.from('ai_knowledge').insert(entries);
     },
 
@@ -511,7 +512,6 @@ export const adminService: AdminService = {
         const info = knowledge.information || knowledge.content || '';
         let { error } = await supabase.from('ai_knowledge').insert([{
             topic: knowledge.topic,
-            content: info,
             information: info,
             category: knowledge.category || 'diretrizes_ceo',
             url: knowledge.url || null,
@@ -589,24 +589,27 @@ export const adminService: AdminService = {
     },
 
     async syncJobsFromProtected() {
+        const now = new Date();
         const { PROTECTED_JOBS: MASSIVE_JOBS } = await import('../utils/massiveJobsDatabase');
         const { isPortugalOrRemoteJob } = await import('../utils/jobLocationHelper');
-        const portugalJobs = MASSIVE_JOBS.filter(j => isPortugalOrRemoteJob(j.title, j.location));
-        console.log(`🚀 MIRA Sniper: Sincronizando ${portugalJobs.length} vagas de Portugal/Remoto.`);
-        
+        const portugalJobs = MASSIVE_JOBS.filter(j =>
+            isPortugalOrRemoteJob(j.title, j.location) && isJobWithinRetentionWindow(j.created_at, now, false)
+        );
+        console.log(`🚀 MIRA Sniper: Sincronizando ${portugalJobs.length} vagas de Portugal/Remoto (<= 3 meses).`);
+
         const CHUNK_SIZE = 100;
         for (let i = 0; i < portugalJobs.length; i += CHUNK_SIZE) {
-            const chunk = portugalJobs.slice(i, i + CHUNK_SIZE).map(j => ({ 
-                id: j.id, 
-                title: j.title, 
+            const chunk = portugalJobs.slice(i, i + CHUNK_SIZE).map(j => ({
+                id: j.id,
+                title: j.title,
                 location: j.location,
                 source_name: j.source_name,
                 source_url: j.source_url,
-                category: j.category, 
+                category: j.category,
                 work_topic: j.work_topic,
-                created_at: new Date().toISOString() 
+                created_at: j.created_at
             }));
-            
+
             const { error } = await supabase.from('job_posts').upsert(chunk, { onConflict: 'id' });
             if (error) {
                 console.error(`❌ [MIRA SYNC] Erro no chunk de vagas ${i}:`, error);
@@ -614,15 +617,22 @@ export const adminService: AdminService = {
             }
             console.log(`✅ [MIRA SYNC] Chunk de vagas ${i} sincronizado.`);
         }
+
+        // Aciona recolha em tempo real de vagas recentes (<= 3 meses) e purga expiradas
+        await this.purgeOldJobs();
+        try {
+            const { data: { session } } = await supabase.auth.getSession();
+            const headers: Record<string, string> = {};
+            if (session?.access_token) headers['Authorization'] = `Bearer ${session.access_token}`;
+            await fetch('/api/sync-jobs', { headers });
+        } catch (e) {
+            console.warn('⚠️ [MIRA SYNC] /api/sync-jobs indisponível no contexto atual:', e);
+        }
     },
 
     async purgeOldJobs(): Promise<{ success: boolean; purgedCount?: number }> {
         try {
-            const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-            const { error, count } = await supabase
-                .from('job_posts')
-                .delete({ count: 'exact' })
-                .lt('created_at', ninetyDaysAgo);
+            const { error, purgedCount } = await purgeExpiredJobs(supabase);
 
             if (error) {
                 console.warn('⚠️ [MIRA ADMIN] Purge direct error, trying API route:', error.message);
@@ -630,7 +640,7 @@ export const adminService: AdminService = {
                 const json = await res.json();
                 return json;
             }
-            return { success: true, purgedCount: count || 0 };
+            return { success: true, purgedCount };
         } catch (e: any) {
             console.error('❌ [MIRA ADMIN] Erro na purga de vagas antigas:', e);
             return { success: false };
@@ -1033,7 +1043,7 @@ export const adminService: AdminService = {
                 pwaMobileDownloads: consolidated.pwaMobile,
                 pwaComputerDownloads: consolidated.pwaDesktop,
                 courses: { db: Math.max(consolidated.courses || 0, 168), prot: 168 },
-                services: { db: Math.max(consolidated.services || 0, 127), prot: 127 },
+                services: { db: Math.max(consolidated.services || 0, 155), prot: 155 },
                 jobs: { db: consolidated.jobs, totalPhysical: (consolidated.jobs + (quarantineJobCount || 55)), quarantine: quarantineJobCount || 55, prot: 0, sources: 22 }
             };
         } catch (err) {

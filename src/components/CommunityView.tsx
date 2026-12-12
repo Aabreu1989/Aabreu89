@@ -65,6 +65,15 @@ const CommunityViewComponent = ({
     localStorage.setItem('mira_community_cat', activeCategory);
   }, [activeCategory]);
 
+  const [sortBy, setSortBy] = useState<'popular' | 'recent'>(() => {
+    const saved = localStorage.getItem('mira_community_sort');
+    return saved === 'recent' ? 'recent' : 'popular';
+  });
+
+  useEffect(() => {
+    localStorage.setItem('mira_community_sort', sortBy);
+  }, [sortBy]);
+
   // V2026.GOLD: Listener de Sincronização para Persistência Total
   const [syncQueueSize, setSyncQueueSize] = useState(0);
   useEffect(() => {
@@ -159,6 +168,46 @@ const CommunityViewComponent = ({
       }
 
       if (fetched && fetched.length > 0) {
+        if (!interactions) {
+          setLikedPosts((prev: Set<string>) => {
+            const next = new Set(prev);
+            let changed = false;
+            fetched.forEach(rp => {
+              if (!inFlightLikesRef.current.has(rp.id) && rp.isLikedByUser && !next.has(rp.id)) {
+                next.add(rp.id);
+                changed = true;
+              }
+            });
+            return changed ? next : prev;
+          });
+
+          if (setSavedPostsIds) {
+            setSavedPostsIds((prev: Set<string>) => {
+              const next = new Set(prev);
+              let changed = false;
+              fetched.forEach(rp => {
+                if (rp.isSaved && !next.has(rp.id)) {
+                  next.add(rp.id);
+                  changed = true;
+                }
+              });
+              return changed ? next : prev;
+            });
+          }
+
+          setUserVotes((prev: Record<string, 'true' | 'false'>) => {
+            const next: Record<string, 'true' | 'false'> = { ...prev };
+            let changed = false;
+            fetched.forEach(rp => {
+              if (!inFlightVotesRef.current.has(rp.id) && rp.userVote && !next[rp.id]) {
+                next[rp.id] = rp.userVote;
+                changed = true;
+              }
+            });
+            return changed ? next : prev;
+          });
+        }
+
         setMasterPosts((prev: Post[]) => {
           const prevMap = new Map(prev.map(p => [p.id, p]));
           const merged: Post[] = fetched.map(remotePost => {
@@ -269,6 +318,20 @@ const CommunityViewComponent = ({
 
             const timeA = a.timestamp ? new Date(a.timestamp).getTime() : 0;
             const timeB = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+
+            if (sortBy === 'popular') {
+                const nowMs = Date.now();
+                const freshWindowMs = 48 * 60 * 60 * 1000;
+                const isAFresh = timeA > 0 && (nowMs - timeA) < freshWindowMs;
+                const isBFresh = timeB > 0 && (nowMs - timeB) < freshWindowMs;
+                if (isAFresh && !isBFresh) return -1;
+                if (!isAFresh && isBFresh) return 1;
+
+                const scoreA = (a.likes || 0) + ((a.usefulVotes || 0) * 2) + ((a.comments?.length || 0) * 2);
+                const scoreB = (b.likes || 0) + ((b.usefulVotes || 0) * 2) + ((b.comments?.length || 0) * 2);
+                if (scoreB !== scoreA) return scoreB - scoreA;
+                if (!!b.isVerified !== !!a.isVerified) return b.isVerified ? 1 : -1;
+            }
             
             if (timeB !== timeA) {
                 return timeB - timeA;
@@ -276,7 +339,7 @@ const CommunityViewComponent = ({
 
             return (b.nobelScore || 0) - (a.nobelScore || 0);
         });
-  }, [masterPosts, likedPosts, userVotes, savedPostsIds, followedUserIds, syncQueueSize, user]);
+  }, [masterPosts, likedPosts, userVotes, savedPostsIds, followedUserIds, syncQueueSize, user, sortBy]);
 
 
   // 🧬 MIRA STORIES: Cálculo Reativo via useMemo (Prevenção de Loops de Render)
@@ -1182,6 +1245,31 @@ const handleDeletePost = async (postId: string) => {
               </select>
               <ChevronDown className="absolute right-5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none group-focus-within:rotate-180 transition-transform" size={16} />
             </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setSortBy('popular')}
+                className={`flex-1 py-2.5 px-3 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all border ${
+                  sortBy === 'popular'
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                    : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                🔥 Mais Apoiados
+              </button>
+              <button
+                type="button"
+                onClick={() => setSortBy('recent')}
+                className={`flex-1 py-2.5 px-3 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all border ${
+                  sortBy === 'recent'
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                    : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                🕒 Mais Recentes
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1242,6 +1330,17 @@ const handleDeletePost = async (postId: string) => {
                 <p className="font-black text-[10px] uppercase tracking-[0.3em] opacity-40">Sincronizando...</p>
             </div>
           ) : null}
+          {hasMore && onLoadMore && filteredPosts.length > 0 && (
+            <div className="flex justify-center pt-4">
+              <button
+                onClick={onLoadMore}
+                disabled={isLoading}
+                className="px-6 py-3 rounded-2xl bg-slate-900 text-white text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 disabled:opacity-50 transition-all"
+              >
+                {isLoading ? 'A carregar...' : 'Carregar mais publicações'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

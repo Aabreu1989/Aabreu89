@@ -11,6 +11,7 @@ import JobItem from './JobItem';
 import { JobAlertModal } from './JobAlertModal';
 import { jobAlertService } from '../services/jobAlertService';
 import { isPortugalOrRemoteJob } from '../utils/jobLocationHelper';
+import { getJobsRetentionCutoff, isJobWithinRetentionWindow } from '../config/jobRetention';
 import { fetchMarketIntelligence, MarketIntelligence, SectorIntelligence, SALARY_BENCHMARKS_PT_2026, BENCHMARK_GENERAL_AVG_EUR } from '../services/jobMarketAnalytics';
 
 export function decodeJobText(str: string | undefined | null): string {
@@ -464,18 +465,8 @@ function getSectorDisplayName(topicName: string, language: string): string {
 
 
 
-const MAX_JOB_AGE_DAYS = 90;
-
 function isWithin90Days(dateStr?: string): boolean {
-  if (!dateStr) return true;
-  try {
-    const postDate = new Date(dateStr);
-    if (isNaN(postDate.getTime())) return true;
-    const diffDays = (Date.now() - postDate.getTime()) / (1000 * 60 * 60 * 24);
-    return diffDays <= MAX_JOB_AGE_DAYS;
-  } catch (e) {
-    return true;
-  }
+  return isJobWithinRetentionWindow(dateStr, new Date(), true);
 }
 
 export const JobBoard: React.FC<JobBoardProps> = ({ language, isAdmin, user, onViewChange, initialTab, initialQuickFilter, onEarnPoints }) => {
@@ -572,7 +563,7 @@ export const JobBoard: React.FC<JobBoardProps> = ({ language, isAdmin, user, onV
 
     try {
       const now = new Date();
-      const ninetyDaysAgo = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000).toISOString();
+      const ninetyDaysAgo = getJobsRetentionCutoff(now).toISOString();
 
       // Contagem real das vagas ativas da plataforma
       const { count: totalCount } = await supabase
@@ -690,7 +681,7 @@ export const JobBoard: React.FC<JobBoardProps> = ({ language, isAdmin, user, onV
             averageSalaryEur: avgSalary
           };
         })
-        .filter(job => isPortugalOrRemoteJob(job.title, job.location));
+        .filter(job => isPortugalOrRemoteJob(job.title, job.location) && isJobWithinRetentionWindow(job.posted_at, now, true));
 
       setJobs(formatted);
       if (formatted.length > 0 && !hasActiveFilters && currentPage === 1) {

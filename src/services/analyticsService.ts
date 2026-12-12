@@ -12,13 +12,65 @@ import { normalizeCategory } from '../utils/categoryUtils';
 // ║      e testes para evitar poluição das métricas públicas    ║
 // ╚══════════════════════════════════════════════════════════════╝
 
-class AnalyticsService {
+export const MAX_PENDING_QUEUE_SIZE = 50;
+// Política explícita: 3 tentativas totais = 1 envio inicial + até 2 retries em falhas transitórias
+export const MAX_TELEMETRY_TOTAL_ATTEMPTS = 3;
+const TRANSIENT_HTTP_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
+const TRANSIENT_PGRST_CODES = new Set(['PGRST000', 'PGRST001', 'PGRST003']);
+// Allowlist explícita de SQLSTATEs transitórios (sem wildcards — exclui 53100 disk_full, 53200 out_of_memory, 53400 config_limit e 08P01 protocol_violation)
+const TRANSIENT_PG_CODES = new Set([
+  '08000', // connection_exception
+  '08003', // connection_does_not_exist
+  '08006', // connection_failure
+  '40001', // serialization_failure
+  '40P01', // deadlock_detected
+  '53300', // too_many_connections
+  '57014', // query_canceled / statement_timeout
+  '57P01', // admin_shutdown
+  '57P02', // crash_shutdown
+  '57P03'  // cannot_connect_now
+]);
+const TRANSIENT_NETWORK_RE = /failed to fetch|networkerror|network request failed|load failed|fetch failed|aborterror|timeout|timed out|econnreset|etimedout|enotfound|err_network|err_internet_disconnected|offline/i;
+
+export function isTransientTelemetryError(
+  error: { code?: string | null; message?: string | null; details?: string | null; status?: number } | null | undefined,
+  httpStatus?: number
+): boolean {
+  if (!error) return false;
+
+  const code = String(error.code || '').trim().toUpperCase();
+  const status = typeof httpStatus === 'number'
+    ? httpStatus
+    : (typeof error.status === 'number' ? error.status : undefined);
+
+  // 1. Se existe código Postgres/PostgREST, apenas os códigos transitórios explicitamente enumerados permitem retry.
+  //    Erros permanentes (22***, 23502/23503/23505/23514, 42501, 53100/53200/53400, 08P01, PGRST1**/2**/3**, etc.) retornam false.
+  if (code) {
+    return TRANSIENT_PGRST_CODES.has(code) || TRANSIENT_PG_CODES.has(code);
+  }
+
+  // 2. Sem código estruturado: aceitar retry apenas em status HTTP transitório explícito
+  if (typeof status === 'number' && TRANSIENT_HTTP_STATUSES.has(status)) {
+    return true;
+  }
+
+  // 3. Sem código e status 0/indefinido: falha de transporte/rede do fetch (offline, timeout, queda de rede)
+  if (status === undefined || status === 0) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+    const text = `${error.message || ''} ${error.details || ''}`;
+    if (TRANSIENT_NETWORK_RE.test(text)) return true;
+  }
+
+  // Fail-closed: qualquer erro não classificado como transitório não entra na fila de retry
+  return false;
+}
+
+export class AnalyticsService {
   private logs: AppActivityLog[] = [];
-  private pendingQueue: Array<{ action: string; userId: string; category?: string; metadata?: any }> = [];
+  private pendingQueue: Array<{ action: string; userId: string; category?: string; metadata?: any; nextAttempt: number }> = [];
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    this.loadLogs();
     // Flush pending queue on visibility restore (tab focus)
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
@@ -79,8 +131,8 @@ class AnalyticsService {
       const hasValidPrompt = typeof promptText === 'string' && promptText.trim().length > 0;
 
       if (isSystem || !hasValidPrompt) {
-        console.warn('[MIRA Analytics] Rejeitado registo de ai_query inválido ou de sistema (convertido para system_benchmark).');
-        finalAction = 'system_benchmark';
+        console.warn('[MIRA Analytics] Evento ai_query inválido ou de sistema ignorado (não enviado ao servidor).');
+        return;
       } else {
         // Normalização canónica obrigatória para toda consulta
         finalCategory = normalizeCategory(category, promptText);
@@ -107,43 +159,58 @@ class AnalyticsService {
     action: string,
     userId: string,
     category?: string,
-    metadata?: any
+    metadata?: any,
+    attempt = 1
   ) {
     const isValidUuid =
       typeof userId === 'string' &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId);
 
     // CANAL PRIMÁRIO: RPC mira_track_event com SECURITY DEFINER
-    // Funciona para utilizadores autenticados E guests — bypassa RLS
-    const { error: rpcError } = await supabase.rpc('mira_track_event', {
-      p_action: action,
-      p_user_id: isValidUuid ? userId : null,
-      p_category: category || null,
-      p_metadata: metadata ? JSON.parse(JSON.stringify(metadata)) : null
-    });
+    // Funciona para utilizadores autenticados E guests — sem bypass de INSERT direto
+    let rpcError: { code?: string | null; message?: string | null; details?: string | null; status?: number } | null = null;
+    let status: number | undefined;
+
+    try {
+      const res = await supabase.rpc('mira_track_event', {
+        p_action: action,
+        p_user_id: isValidUuid ? userId : null,
+        p_category: category || null,
+        p_metadata: metadata ? JSON.parse(JSON.stringify(metadata)) : null
+      });
+      rpcError = res.error;
+      status = res.status;
+    } catch (unexpectedError: any) {
+      rpcError = {
+        code: '',
+        message: unexpectedError?.message || String(unexpectedError),
+        details: unexpectedError?.stack || ''
+      };
+      status = 0;
+    }
 
     if (!rpcError) return; // ✅ Sucesso
 
-    // CANAL SECUNDÁRIO: INSERT direto (funciona se RLS INSERT policy existir)
-    console.warn('[MIRA Telemetry] RPC falhou, tentando INSERT direto:', rpcError.message);
-    const dbPayload: any = {
-      action,
-      metadata: {
-        ...(metadata || {}),
-        category: category || null,
-        guest_id: !isValidUuid ? userId : undefined
-      }
-    };
-    if (isValidUuid) dbPayload.user_id = userId;
-
-    const { error: insertError } = await supabase.from('activity_logs').insert([dbPayload]);
-
-    if (insertError) {
-      // CANAL TERCIÁRIO: Fila pendente para retry na próxima oportunidade
-      console.warn('[MIRA Telemetry] INSERT falhou, a adicionar à fila pendente:', insertError.message);
-      this.pendingQueue.push({ action, userId, category, metadata });
-      this.schedulePendingFlush();
+    // Apenas erros explicitamente classificados como transitórios entram na fila de retry (fail-closed)
+    if (!isTransientTelemetryError(rpcError, status)) {
+      console.warn('[MIRA Telemetry] Evento descartado (erro permanente ou não transitório):', rpcError.code || status, rpcError.message);
+      return;
     }
+
+    // Política exata: 3 tentativas totais (attempt 1 = inicial, attempt 2 = 1.º retry, attempt 3 = 2.º e último retry)
+    if (attempt >= MAX_TELEMETRY_TOTAL_ATTEMPTS) {
+      console.warn('[MIRA Telemetry] Limite de 3 tentativas totais atingido, evento descartado:', action);
+      return;
+    }
+
+    if (this.pendingQueue.length >= MAX_PENDING_QUEUE_SIZE) {
+      console.warn('[MIRA Telemetry] Fila de retry no limite máximo, evento descartado:', action);
+      return;
+    }
+
+    console.warn('[MIRA Telemetry] Falha transitória na RPC, a agendar retry:', rpcError.code || status, rpcError.message);
+    this.pendingQueue.push({ action, userId, category, metadata, nextAttempt: attempt + 1 });
+    this.schedulePendingFlush();
   }
 
   private schedulePendingFlush() {
@@ -159,7 +226,7 @@ class AnalyticsService {
     const toFlush = [...this.pendingQueue];
     this.pendingQueue = [];
     for (const item of toFlush) {
-      await this.sendToSupabase(item.action, item.userId, item.category, item.metadata);
+      await this.sendToSupabase(item.action, item.userId, item.category, item.metadata, item.nextAttempt);
     }
   }
 
@@ -197,4 +264,3 @@ class AnalyticsService {
 
 export const analytics = new AnalyticsService();
 export const analyticsService = analytics;
-

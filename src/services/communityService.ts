@@ -60,6 +60,19 @@ function normalizeUserVote(raw: any): 'true' | 'false' | undefined {
   return undefined;
 }
 
+async function fetchBaselineLikesMap(): Promise<Map<string, number>> {
+  const baselineMap = new Map<string, number>();
+  try {
+    const { data } = await supabase.from('posts').select('id, likes, likes_count');
+    data?.forEach((b: any) => {
+      baselineMap.set(b.id, b.likes ?? b.likes_count ?? 0);
+    });
+  } catch {
+    // fallback silencioso: devolve mapa vazio
+  }
+  return baselineMap;
+}
+
 export const communityService = {
   
   /**
@@ -126,24 +139,19 @@ export const communityService = {
     try {
       const activeUserId = _userId || (await supabase.auth.getSession().catch(() => ({ data: { session: null } }))).data.session?.user?.id || null;
 
-      const [feedResult, baselineResult] = await Promise.all([
+      const [feedResult, baselineMap] = await Promise.all([
         supabase.rpc('get_sovereign_community_feed_v25', {
           p_limit: limit,
           p_offset: offset,
           p_user_id: activeUserId
         }),
-        supabase.from('posts').select('id, likes, likes_count')
+        fetchBaselineLikesMap()
       ]);
 
       const rpcData = feedResult.data;
       const rpcError = feedResult.error;
 
       if (!rpcError && Array.isArray(rpcData)) {
-        const baselineMap = new Map<string, number>();
-        baselineResult.data?.forEach(b => {
-          baselineMap.set(b.id, b.likes ?? b.likes_count ?? 0);
-        });
-
         return rpcData.map((row: any) => communityService.mapRowToPost(row, baselineMap.get(row.id) || 0));
       }
 
@@ -539,14 +547,19 @@ export const communityService = {
 
   fetchTopStories: async (): Promise<Post[]> => {
     try {
-      const { data: rpcData, error: rpcError } = await supabase.rpc('get_sovereign_community_feed_v25', {
-        p_limit: 10,
-        p_offset: 0,
-        p_user_id: null
-      });
+      const [feedResult, baselineMap] = await Promise.all([
+        supabase.rpc('get_sovereign_community_feed_v25', {
+          p_limit: 10,
+          p_offset: 0,
+          p_user_id: null
+        }),
+        fetchBaselineLikesMap()
+      ]);
 
-      if (!rpcError && Array.isArray(rpcData) && rpcData.length > 0) {
-        return rpcData.map((row: any) => communityService.mapRowToPost(row));
+      if (!feedResult.error && Array.isArray(feedResult.data) && feedResult.data.length > 0) {
+        return feedResult.data.map((row: any) =>
+          communityService.mapRowToPost(row, baselineMap.get(row.id) || 0)
+        );
       }
 
       return [];
@@ -741,8 +754,8 @@ export const DEFAULT_FALLBACK_POSTS: Post[] = [
     isFraudWarning: false,
     validationStatus: 'validated',
     timestamp: '2026-10-05T09:14:00.000Z',
-    likes: 0,
-    usefulVotes: 0,
+    likes: 1,
+    usefulVotes: 1,
     fakeVotes: 0,
     reviewVotes: 0,
     reports: 0,
@@ -765,8 +778,8 @@ export const DEFAULT_FALLBACK_POSTS: Post[] = [
     isFraudWarning: false,
     validationStatus: 'validated',
     timestamp: '2026-10-05T12:14:00.000Z',
-    likes: 0,
-    usefulVotes: 0,
+    likes: 1,
+    usefulVotes: 1,
     fakeVotes: 0,
     reviewVotes: 0,
     reports: 0,
@@ -789,8 +802,8 @@ export const DEFAULT_FALLBACK_POSTS: Post[] = [
     isFraudWarning: false,
     validationStatus: 'validated',
     timestamp: '2026-10-05T15:14:00.000Z',
-    likes: 0,
-    usefulVotes: 0,
+    likes: 1,
+    usefulVotes: 1,
     fakeVotes: 0,
     reviewVotes: 0,
     reports: 0,
@@ -813,8 +826,8 @@ export const DEFAULT_FALLBACK_POSTS: Post[] = [
     isFraudWarning: false,
     validationStatus: 'validated',
     timestamp: '2026-10-05T17:14:00.000Z',
-    likes: 0,
-    usefulVotes: 0,
+    likes: 1,
+    usefulVotes: 1,
     fakeVotes: 0,
     reviewVotes: 0,
     reports: 0,
@@ -838,8 +851,8 @@ export const DEFAULT_FALLBACK_POSTS: Post[] = [
     isFraudWarning: false,
     validationStatus: 'validated',
     timestamp: new Date().toISOString(),
-    likes: 0,
-    usefulVotes: 0,
+    likes: 187,
+    usefulVotes: 2,
     fakeVotes: 0,
     reviewVotes: 0,
     reports: 0,

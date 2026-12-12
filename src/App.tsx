@@ -505,11 +505,17 @@ const AppContent: React.FC = () => {
                 };
             }
 
-            // 🛡️ VIA 2 (FALLBACK): Consulta direta ao PostgREST apenas quando JWT ativo coincide com userId
+            // 🛡️ VIA 2 (FALLBACK): Consulta direta ao PostgREST apenas quando JWT ativo coincide com userId E o utilizador é Admin
+            // (RLS de post_votes/comment_likes/saved_posts restringe SELECT direto a Admins; membros hidratam via RPC SECURITY DEFINER)
             const sessionRes = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
-            const sessionUserId = sessionRes.data.session?.user?.id;
+            const sessionUser = sessionRes.data.session?.user;
+            const sessionUserId = sessionUser?.id;
+            const canReadRlsDirectly =
+                !!sessionUserId &&
+                sessionUserId === userId &&
+                isUserAdmin({ id: sessionUser.id, email: sessionUser.email, role: user?.role });
 
-            if (!sessionUserId || sessionUserId !== userId) {
+            if (!canReadRlsDirectly) {
                 return { 
                     likes: loadSavedLikes(), 
                     saved: loadSavedPostsList(),
@@ -845,13 +851,22 @@ const AppContent: React.FC = () => {
                 }
                 const localToken = localStorage.getItem('mira-token-v4') || '';
                 if (localToken.includes('fake_signature_for_local_bypass')) {
-                    const localUser = localStorage.getItem('mira_user');
-                    if (localUser) {
-                        setUser(JSON.parse(localUser));
-                        setShowSplash(false);
-                        setIsInitializing(false);
-                        sessionStorage.setItem('mira_splash_shown', 'true');
+                    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                        const localUser = localStorage.getItem('mira_user');
+                        if (localUser) {
+                            setUser(JSON.parse(localUser));
+                            setShowSplash(false);
+                            setIsInitializing(false);
+                            sessionStorage.setItem('mira_splash_shown', 'true');
+                        }
+                        return;
                     }
+                    // 🛡️ Token local de bypass inválido em sessão online: limpar para exigir JWT real
+                    localStorage.removeItem('mira-token-v4');
+                    localStorage.removeItem('mira_user');
+                    setHasSupabaseSession(false);
+                    setUser(null);
+                    setIsInitializing(false);
                     return;
                 }
 
@@ -863,11 +878,17 @@ const AppContent: React.FC = () => {
                     await handleSessionUser(session.user, mounted);
                 } else if (mounted) {
                     setHasSupabaseSession(false);
+                    const hasOAuthHashOrCode = window.location.hash.includes('access_token') || window.location.search.includes('code=');
+                    const isOfflineCache = typeof navigator !== 'undefined' && navigator.onLine === false;
                     const localUserStr = localStorage.getItem('mira_user');
-                    if (localUserStr) {
+                    if (localUserStr && isOfflineCache && !hasOAuthHashOrCode) {
                         try {
                             setUser(JSON.parse(localUserStr));
                         } catch (e) {}
+                    } else if (localUserStr && !hasOAuthHashOrCode) {
+                        // 🛡️ Sem JWT ativo online: limpar sessão órfã para evitar abrir a app com auth.uid() = NULL
+                        localStorage.removeItem('mira_user');
+                        setUser(null);
                     }
                 }
             } catch (err) {
@@ -1069,7 +1090,7 @@ const AppContent: React.FC = () => {
         if (isRefreshing) return;
         setIsRefreshing(true);
         try {
-            const PAGE_SIZE = 20;
+            const PAGE_SIZE = 50;
 
             if (user?.id) {
                 // [MIRA V2026.GOLD] SOVEREIGN SYNC: Fetch canonical interactions + posts together
@@ -1193,7 +1214,7 @@ const AppContent: React.FC = () => {
         if (!user?.id || isRefreshing || !hasMorePosts) return;
         setIsRefreshing(true);
         try {
-            const PAGE_SIZE = 20;
+            const PAGE_SIZE = 50;
             const newPosts = await communityService.fetchPosts(user.id, PAGE_SIZE, commOffset);
             
             if (newPosts.length > 0) {

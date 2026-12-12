@@ -1,6 +1,7 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { WORK_TOPICS } from '../types';
 import { normalizeWorkTopic, getWorkTopicKey } from '../utils/categoryUtils';
+import { getJobsRetentionCutoff } from '../config/jobRetention';
 
 /**
  * Referências salariais mensais brutas por setor (INE/MTSSS 2026, Portugal continental).
@@ -143,7 +144,7 @@ export function parseSalaryRange(salaryStr: string | null | undefined): ParsedSa
  */
 export async function fetchMarketIntelligence(supabase: SupabaseClient): Promise<MarketIntelligence> {
   const now = new Date();
-  const ninetyDaysAgo = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000).toISOString();
+  const ninetyDaysAgo = getJobsRetentionCutoff(now).toISOString();
   const t0 = now.toISOString();
   const t7 = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
   const t14 = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000).toISOString();

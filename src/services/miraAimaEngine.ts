@@ -65,7 +65,9 @@ export const NORMATIVE_AIMA_2026 = {
   DIGITAL_NOMAD_MULTIPLIER: 4, // 4 × RMMG (Art. 90.º-A Lei 23/2007)
   LEGACY_CUTOFF_DATE: '2024-06-03', // DL 37-A/2024
   LAW_62_2026_EFFECTIVE_DATE: '2026-09-11', // Lei n.º 62/2026 (Transposição do Pacto Europeu / Fim do Deferimento Tácito)
-  RENEWAL_PORTAL_WINDOW_END: '2027-01-31', // Dado operacional: janela temporária divulgada, pendente de validação contínua em renovacoes.aima.gov.pt
+  RENEWAL_PORTAL_WINDOW_END: '2027-01-31', // Dado operacional: janela temporária divulgada, sujeita a validação em portal-renovacoes.aima.gov.pt
+  OE_2027_RMMG_CONTINENTAL_PREVISTA: 970.00, // Previsão OE 2027 a partir de 01/01/2027 (cálculos ativos mantêm RMMG 2026 = 920 € até 31/12/2026)
+  OE_2027_EFFECTIVE_DATE: '2027-01-01',
 };
 
 // ─── TIPOS FUNDAMENTAIS ────────────────────────────────────────────────────────
@@ -828,17 +830,17 @@ export class AimaDocumentEngine {
     if (pathwayId === 'job_search') {
       docs.push({
         code: 'doc_job_search_funds',
-        name: 'Comprovativo de Recursos Financeiros de Procura de Trabalho (>= 3×RMMG)',
-        description: 'Disponibilidade de capital mínimo em conta ou termo de responsabilidade de cidadão/entidade residente.',
-        whereToObtain: 'Instituição bancária ou anfitrião habilitado com idoneidade financeira comprovada.',
-        officialGuidance: 'Valor mínimo de 3 RMMG (€2.760,00 no Continente) disponível para a duração inicial de 120 dias do visto.',
+        name: 'Visto para Procura de Trabalho Qualificado — Recursos (>= 3×RMMG) e Competências',
+        description: 'Reservado a detentores de competências técnicas especializadas (Art. 57.º-A, Lei 61/2025), com cumprimento do Art. 52.º e meios financeiros mínimos.',
+        whereToObtain: 'Posto Consular (conforme portaria conjunta governamental, Art. 57.º-A, n.º 5) e instituição bancária ou termo de responsabilidade.',
+        officialGuidance: 'Valor mínimo de 3 RMMG (€2.760,00 em 2026; previsão OE 2027 a partir de 01/01/2027: €2.910,00) para 120 dias (+60 dias prorrogáveis), 1 entrada em Portugal e agendamento nos 120 dias.',
         provenance: {
           ruleId: 'RULE_DOC_JOB_SEARCH_FUNDS',
-          legalBasis: 'Lei n.º 23/2007',
-          article: 'Artigo 57.º-A, n.º 3',
-          officialSource: 'Diário da República n.º 149/2022, Série I',
-          effectiveFrom: '2022-10-30',
-          verifiedAt: '2026-09-06'
+          legalBasis: 'Lei n.º 23/2007 (alterada pela Lei n.º 61/2025)',
+          article: 'Artigo 57.º-A, n.os 1, 2, 3 e 5',
+          officialSource: 'Diário da República — Lei n.º 61/2025, de 22 de outubro',
+          effectiveFrom: '2025-10-23',
+          verifiedAt: '2026-12-12'
         }
       });
     }

@@ -123,16 +123,16 @@ export const PATHWAY_DOCS_DETAIL_GUIDE: Record<string, Record<string, DocGuideIt
         ],
         visa_job_search: [
             {
-                docName: "📋 Declaração de Registo no IEFP",
-                accepted: "Comprovativo oficial em PDF de registo de candidatura a emprego com código QR válido.",
-                where: "Portal online do IEFP (Instituto do Emprego e Formação Profissional).",
-                hack: "Deve fazer este registo online ANTES de ir ao Consulado pedir o visto. É gratuito e o PDF é gerado imediatamente no perfil após preencher os dados."
+                docName: "🎓 Competências Técnicas Especializadas (Art. 57.º-A, Lei 61/2025)",
+                accepted: "Comprovativo de qualificação técnica especializada abrangida pela regulamentação aplicável (portaria conjunta governamental, Art. 57.º-A, n.º 5), além dos requisitos gerais do Art. 52.º.",
+                where: "Posto Consular de Portugal no país de origem ou de residência legal.",
+                hack: "A Lei n.º 61/2025 reconfigurou este visto para perfis qualificados (120 dias + 60 dias prorrogáveis para 1 entrada, com agendamento nos 120 dias). Confirme sempre a lista de profissões e documentação atualizada no portal consular oficial antes de submeter."
             },
             {
                 docName: "💰 Meios de Subsistência Mínimos",
-                accepted: "Extrato bancário pessoal mostrando o equivalente a pelo menos 3 vezes o salário mínimo nacional líquido (3 x 920€ = €2.760).",
+                accepted: "Extrato bancário pessoal mostrando o equivalente a pelo menos 3 vezes a RMMG bruta (em 2026: 3 x 920€ = €2.760; previsão OE 2027 a partir de 01/01/2027: €2.910).",
                 where: "Extratos bancários oficiais carimbados pelo seu banco.",
-                hack: "Este valor em conta pode ser 100% dispensado se um cidadão português ou estrangeiro residente legal em Portugal assine um Termo de Responsabilidade oficial garantindo o seu sustento e alojamento."
+                hack: "Este valor em conta pode ser 100% dispensado se um cidadão português ou estrangeiro residente legal em Portugal assinar um Termo de Responsabilidade oficial garantindo o seu sustento e alojamento."
             }
         ],
         art122: [
@@ -231,10 +231,10 @@ export const PATHWAY_DOCS_DETAIL_GUIDE: Record<string, Record<string, DocGuideIt
         ],
         residence_renewal: [
             {
-                docName: "🌐 Pedido Submetido no Portal das Renovações AIMA",
-                accepted: "Comprovativo digital de renovação submetido no Portal da AIMA (renovacoes.aima.gov.pt). Informação operacional: abertura por janelas temporais de caducidade (sujeita a confirmação e elegibilidade no portal oficial).",
-                where: "Portal Digital de Renovações da AIMA.",
-                hack: "A AIMA aplica a abertura faseada de vagas no portal oficial para escalonar a procura. A taxa oficial online prevê redução de 25% (estimada em cerca de €56,25 pela tabela geral), carecendo de validação na respetiva guia DUC emitida. O comprovativo digital com QR Code atesta a regularidade da permanência e os plenos direitos de trabalho. Atenção (DL n.º 85-B/2025): o comprovativo tem eficácia estritamente territorial em Portugal, não sendo aceite para trânsito internacional no Espaço Schengen."
+                docName: "🌐 Pedido Submetido no Portal de Renovações AIMA",
+                accepted: "Comprovativo digital de renovação submetido no Portal de Renovações da AIMA (portal-renovacoes.aima.gov.pt). Nota operacional: os balcões do IRN deixaram de processar renovações comuns.",
+                where: "Portal Digital de Renovações da AIMA (suporte NIF/NISS via contactenos.aima.gov.pt).",
+                hack: "A AIMA processa as renovações por via digital (com recolha biométrica presencial apenas quando convocada). O recibo com QR Code atesta a regularidade em território nacional (sem validade de trânsito Schengen). Em paralelo, cidadãos estrangeiros com morada em Portugal podem obter NIF + NISS + NNU juntos no Balcão Único dos Espaços Cidadão."
             },
             {
                 docName: "💼 Comprovativo de Rendimentos e Situação Fiscal/Contributiva",
@@ -367,16 +367,16 @@ export const PATHWAY_DOCS_DETAIL_GUIDE: Record<string, Record<string, DocGuideIt
         ],
         visa_job_search: [
             {
-                docName: "📋 IEFP Registration Declaration",
-                accepted: "Official PDF proof of job seeker registration with a valid QR code.",
-                where: "Online portal of the IEFP (Institute of Employment and Vocational Training).",
-                hack: "You must register online BEFORE going to the Consulate to apply for the visa. It is free and the PDF is generated instantly in the profile after filling in the details."
+                docName: "🎓 Specialized Technical Qualifications (Art. 57-A, Law 61/2025)",
+                accepted: "Proof of specialized technical qualifications covered by joint ministerial ordinance (Art. 57-A(5)), in addition to Art. 52 general entry requirements.",
+                where: "Portuguese Consulate in your country of origin or legal residence.",
+                hack: "Law 61/2025 reconfigured this visa for qualified specialists (120 days + 60 days extension, 1 entry, appointment within 120 days). Check the official consular portal for current eligible professions and required evidence before applying."
             },
             {
                 docName: "💰 Minimum Subsistence Means",
-                accepted: "Personal bank statement showing the equivalent of at least 3 times the net national minimum wage (3 x €920 = €2,760).",
+                accepted: "Personal bank statement showing the equivalent of at least 3 times the gross national minimum wage (2026: 3 x €920 = €2,760; OE 2027 projected from 01/01/2027: €2,910).",
                 where: "Official bank statements stamped by your bank.",
-                hack: "This bank balance requirement can be 100% waived if a Portuguese citizen or a legal resident foreigner in Portugal signs an official Statement of Responsibility guaranteeing your support and lodging."
+                hack: "This bank balance requirement can be 100% waived if a Portuguese citizen or legal resident in Portugal signs an official Statement of Responsibility guaranteeing your support and lodging."
             }
         ],
         art122: [
@@ -476,9 +476,9 @@ export const PATHWAY_DOCS_DETAIL_GUIDE: Record<string, Record<string, DocGuideIt
         residence_renewal: [
             {
                 docName: "🌐 Application Submitted via AIMA Renewal Portal",
-                accepted: "Digital receipt of renewal submitted online via AIMA portal (renovacoes.aima.gov.pt). Operational information: subject to batch availability and eligibility verification on the official portal.",
-                where: "AIMA Digital Renewal Portal.",
-                hack: "AIMA releases online renewal batches progressively to manage traffic. The online fee has an estimated 25% statutory discount (~€56.25 under general tariff table), pending final confirmation on the issued DUC payment slip. The QR-code digital receipt certifies legal status and preserves full employment rights during processing. Travel warning (DL 85-B/2025): the digital receipt has strictly territorial validity inside Portugal and is not recognized for international transit across the Schengen Area."
+                accepted: "Digital receipt of renewal submitted online via AIMA Renewal Portal (portal-renovacoes.aima.gov.pt). Operational note: IRN civil registry desks no longer handle standard residence renewals.",
+                where: "AIMA Digital Renewal Portal (NIF/NISS updates via contactenos.aima.gov.pt).",
+                hack: "AIMA centralizes renewals digitally (in-person biometrics only upon official summons). The QR-code digital receipt certifies legal stay inside Portugal (not valid for Schengen transit). Residents with an address in Portugal can also request NIF + NISS + SNS Utente together at designated Espaço Cidadão Balcão Único desks."
             },
             {
                 docName: "💼 Proof of Income & Clean Tax/Social Security Standing",
@@ -611,16 +611,16 @@ export const PATHWAY_DOCS_DETAIL_GUIDE: Record<string, Record<string, DocGuideIt
         ],
         visa_job_search: [
             {
-                docName: "📋 Declaración de Registro en el IEFP",
-                accepted: "Comprobante oficial en PDF de registro de candidatura a empleo con un código QR válido.",
-                where: "Portal en línea del IEFP (Instituto de Empleo y Formación Profesional).",
-                hack: "Debe realizar este registro en línea ANTES de ir al Consulado a solicitar la visa. Es gratuito y el PDF se genera instantáneamente en el perfil tras completar los datos."
+                docName: "🎓 Competencias Técnicas Especializadas (Art. 57.º-A, Ley 61/2025)",
+                accepted: "Acreditación de cualificación técnica especializada incluida en la orden ministerial conjunta aplicable (Art. 57.º-A, n.º 5), además de los requisitos generales del Art. 52.",
+                where: "Consulado de Portugal en su país de origen o residencia legal.",
+                hack: "La Ley 61/2025 reconfiguró este visado para perfiles cualificados (120 días + 60 días prorrogables para 1 entrada, con cita en los 120 días). Verifique la lista oficial de profesiones en el portal consular antes de presentar la solicitud."
             },
             {
                 docName: "💰 Medios Mínimos de Subsistencia",
-                accepted: "Extracto bancario personal que demuestre el equivalente a al menos 3 veces el salario mínimo nacional neto (3 x 920€ = €2.760).",
+                accepted: "Extracto bancario personal con al menos 3 veces el salario mínimo nacional bruto (2026: 3 x 920€ = €2.760; previsión OE 2027 desde 01/01/2027: €2.910).",
                 where: "Extractos bancarios oficiales sellados por su banco.",
-                hack: "Este requisito de saldo bancario puede eximirse al 100% si un ciudadano portugués o un extranjero residente legal en Portugal firma una Declaración de Responsabilidad oficial garantizando su manutención y alojamiento."
+                hack: "Este requisito de saldo bancario puede eximirse al 100% si un ciudadano portugués o residente legal en Portugal firma una Declaración de Responsabilidad oficial garantizando su manutención y alojamiento."
             }
         ],
         art122: [
@@ -720,9 +720,9 @@ export const PATHWAY_DOCS_DETAIL_GUIDE: Record<string, Record<string, DocGuideIt
         residence_renewal: [
             {
                 docName: "🌐 Solicitud Presentada en el Portal de Renovaciones AIMA",
-                accepted: "Justificante digital de renovación tramitado en línea a través del portal de AIMA (renovacoes.aima.gov.pt). Información operativa: sujeta a apertura de convocatorias y verificación de elegibilidad en el portal oficial.",
-                where: "Portal Digital de Renovaciones de AIMA.",
-                hack: "AIMA habilita cupos progresivos para gestionar el tráfico. La tasa oficial en línea prevé una reducción del 25% (estimada en aprox. €56,25 según el arancel general), pendiente de confirmación en la carta de pago DUC oficial. El resguardo digital con código QR acredita la permanencia regular y mantiene plenos derechos laborales. Advertencia de viaje (DL 85-B/2025): el resguardo tiene validez estrictamente territorial en Portugal y no es válido para tránsito internacional por el Espacio Schengen."
+                accepted: "Justificante digital de renovación tramitado en línea en el Portal de Renovaciones de AIMA (portal-renovacoes.aima.gov.pt). Nota operativa: las oficinas del IRN dejaron de tramitar renovaciones comunes.",
+                where: "Portal Digital de Renovaciones de AIMA (soporte NIF/NISS vía contactenos.aima.gov.pt).",
+                hack: "AIMA centraliza las renovaciones digitalmente (toma biométrica presencial solo previa citación). El resguardo con código QR acredita la permanencia regular en Portugal (sin validez para tránsito Schengen). Quienes tengan domicilio en Portugal pueden pedir NIF + NISS + SNS NNU juntos en el Balcão Único de los Espaços Cidadão."
             },
             {
                 docName: "💼 Acreditación de Ingresos y Situación Tributaria/Seguridad Social",
@@ -855,14 +855,14 @@ export const PATHWAY_DOCS_DETAIL_GUIDE: Record<string, Record<string, DocGuideIt
         ],
         visa_job_search: [
             {
-                docName: "📋 Déclaration d'Enregistrement auprès de l'IEFP",
-                accepted: "Preuve officielle en PDF d'enregistrement de recherche d'emploi avec un code QR valide.",
-                where: "Portail en ligne de l'IEFP (Institut de l'Emploi et de la Formation Professionnelle).",
-                hack: "Vous devez vous inscrire en ligne AVANT de vous rendre au Consulat pour demander le visa. C'est gratuit et le PDF est généré instantanément dans le profil après avoir rempli les détails."
+                docName: "🎓 Compétences Techniques Spécialisées (Art. 57-A, Loi 61/2025)",
+                accepted: "Justificatif de qualification technique spécialisée couverte par l'arrêté interministériel applicable (Art. 57-A, al. 5), outre les conditions générales de l'Art. 52.",
+                where: "Poste Consulaire du Portugal dans votre pays d'origine ou de résidence légale.",
+                hack: "La Loi 61/2025 a recentré ce visa sur les profils qualifiés (120 jours + 60 jours prolongeables pour 1 entrée, rendez-vous fixé dans les 120 jours). Vérifiez les professions éligibles sur le portail consulaire avant de déposer le dossier."
             },
             {
                 docName: "💰 Moyens de Subsistance Minimaux",
-                accepted: "Relevé bancaire personnel indiquant l'équivalent d'au moins 3 fois le salaire minimum national net (3 x 920€ = €2.760).",
+                accepted: "Relevé bancaire personnel indiquant au moins 3 fois le salaire minimum brut (2026 : 3 x 920€ = €2.760 ; prévision OE 2027 dès le 01/01/2027 : €2.910).",
                 where: "Relevés bancaires officiels tamponnés par votre banque.",
                 hack: "Cette exigence de solde bancaire peut être annulée à 100% si un citoyen portugais ou un étranger résident légal au Portugal signe une Déclaration de Prise en Charge officielle garantissant votre subsistance et votre logement."
             }
@@ -964,9 +964,9 @@ export const PATHWAY_DOCS_DETAIL_GUIDE: Record<string, Record<string, DocGuideIt
         residence_renewal: [
             {
                 docName: "🌐 Demande Déposée sur le Portail des Renouvellements AIMA",
-                accepted: "Récépissé numérique de renouvellement soumis sur le portail AIMA (renovacoes.aima.gov.pt). Information opérationnelle : soumise à l'ouverture des créneaux et à l'éligibilité sur le portail officiel.",
-                where: "Portail Numérique de Renouvellement de l'AIMA.",
-                hack: "L'AIMA ouvre des créneaux progressifs pour étaler la demande. Le tarif officiel en ligne prévoit une réduction de 25% (estimé à environ 56,25 € selon la grille générale), sous réserve de validation sur le bordereau DUC délivré. Le récépissé avec code QR certifie la régularité du séjour et préserve les droits au travail. Avertissement voyages (DL 85-B/2025) : le récépissé a une validité strictement territoriale au Portugal et n'est pas reconnu pour le transit international dans l'Espace Schengen."
+                accepted: "Récépissé numérique soumis sur le Portail des Renouvellements AIMA (portal-renovacoes.aima.gov.pt). Note opérationnelle : les guichets de l'IRN ne traitent plus les renouvellements courants.",
+                where: "Portail Numérique des Renouvellements AIMA (support NIF/NISS via contactenos.aima.gov.pt).",
+                hack: "L'AIMA centralise les renouvellements en ligne (biométrie sur place uniquement sur convocation). Le récépissé QR code atteste la régularité au Portugal (sans validité de transit Schengen). Avec une adresse au Portugal, vous pouvez aussi demander NIF + NISS + NNU SNS ensemble au Balcão Único des Espaços Cidadão."
             },
             {
                 docName: "💼 Justificatifs de Revenus et Situation Fiscale / Sécurité Sociale",

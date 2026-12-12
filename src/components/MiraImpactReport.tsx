@@ -193,7 +193,7 @@ export const MiraImpactReport: React.FC<MiraImpactReportProps> = ({ platformCoun
 
     const totalAi = platformCounts?.aiUserQueries || platformCounts?.aiQueries || auditData?.aiUserQueries || auditData?.totalQueries || 18668;
     const totalJobs = (typeof platformCounts?.jobs === 'object' ? (platformCounts?.jobs as any)?.db : platformCounts?.jobs) || 18276;
-    const totalServices = (platformCounts?.services as any)?.db || (typeof platformCounts?.services === 'number' ? platformCounts?.services : 0) || 127;
+    const totalServices = (platformCounts?.services as any)?.db || (typeof platformCounts?.services === 'number' ? platformCounts?.services : 0) || 155;
     const totalJobsCount = Math.max(Number(totalJobs) || 0, 17356);
 
     const communityInteractions = (platformCounts?.posts || 0) + (platformCounts?.comments || 0);

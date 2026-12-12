@@ -1638,7 +1638,7 @@ const SOCIAL_SUPPORTS: Record<string, Record<string, SupportDetail>> = {
             ],
             docs: [
                 { icon: "🛂", text: "Passaporte ou Documento de Identificação válido" },
-                { icon: "📄", text: "Título de Residência, Visto ou comprovativo de manifestação / pedido na AIMA" },
+                { icon: "📄", text: "Título de Residência, Visto ou comprovativo oficial de pedido na AIMA" },
                 { icon: "🔢", text: "NIF e NISS (caso já atribuídos)" },
                 { icon: "🏠", text: "Comprovativo de morada de residência em Portugal" }
             ],
@@ -2268,13 +2268,13 @@ export const NissWizard: React.FC<NissWizardProps> = ({ language, onBack, onSele
                                     <span className="text-2xl">🏠</span>
                                     <div>
                                         <h3 className="text-xs font-black text-slate-900 uppercase tracking-tight">
-                                            Hack #3: Atestado na Junta de Freguesia
+                                            Hack #3: Comprovativo de Morada (Finanças / Junta de Freguesia)
                                         </h3>
-                                        <p className="text-[10px] text-emerald-600 font-bold uppercase">Sem necessidade de 2 testemunhas</p>
+                                        <p className="text-[10px] text-emerald-600 font-bold uppercase">Alternativas sem 2 testemunhas (DL 135/99)</p>
                                     </div>
                                 </div>
                                 <p className="text-xs text-slate-600 leading-relaxed">
-                                    Se não tiver 2 testemunhas recenseadas na mesma freguesia, pode apresentar o <strong>Contrato de Arrendamento ou Contrato de Comodato</strong> acompanhado pelo recibo de renda eletrónico emitido nas Finanças.
+                                    Se já alterou a morada fiscal, pode emitir gratuitamente a <strong>Certidão de Domicílio Fiscal</strong> no Portal das Finanças. Caso necessite de Atestado na Junta de Freguesia sem 2 testemunhas recenseadas na freguesia, apresente <strong>Contrato de Arrendamento registado na AT</strong> ou faturas de água/luz em seu nome (confirme regras locais da autarquia).
                                 </p>
                             </div>
 
@@ -2286,11 +2286,11 @@ export const NissWizard: React.FC<NissWizardProps> = ({ language, onBack, onSele
                                         <h3 className="text-xs font-black text-slate-900 uppercase tracking-tight">
                                             Hack #4: Isenção de Retenção de IRS e IVA até 15.000€
                                         </h3>
-                                        <p className="text-[10px] text-amber-600 font-bold uppercase">Artigo 101.º, n.º 1 do CIRS & Art. 53.º do CIVA (2025/2026)</p>
+                                        <p className="text-[10px] text-amber-600 font-bold uppercase">Artigo 101.º, n.º 1 do CIRS & Art. 53.º do CIVA (2026 / nota OE 2027)</p>
                                     </div>
                                 </div>
                                 <p className="text-xs text-slate-600 leading-relaxed">
-                                    Se estima faturar menos de <strong>15.000€ em 2026</strong>, pode selecionar a opção <em>"Sem retenção - art. 101.º, n.º 1 do CIRS"</em> ao emitir faturas-recibos verdes e usufruir da isenção de IVA do Artigo 53.º do CIVA, evitando retenções de imposto na fonte no arranque.
+                                    Se estima faturar menos de <strong>15.000€ em 2026</strong>, pode selecionar a opção <em>"Sem retenção - art. 101.º, n.º 1 do CIRS"</em> ao emitir faturas-recibos verdes e usufruir da isenção de IVA do Artigo 53.º do CIVA, evitando retenções na fonte no arranque (confirme os limites do OE 2027 a partir de 01/01/2027).
                                 </p>
                             </div>
                         </div>

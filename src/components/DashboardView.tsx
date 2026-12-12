@@ -19,6 +19,7 @@ import { supabase } from '../lib/supabase';
 import { MIRA_LOGO, COLORS, OFFICIAL_SOURCES } from '../constants';
 import { Post, JobPost, WORK_TOPICS, UNIFIED_CATEGORIES, Course, ViewType } from '../types';
 import { isPortugalOrRemoteJob } from '../utils/jobLocationHelper';
+import { isJobWithinRetentionWindow } from '../config/jobRetention';
 
 interface DashboardViewProps {
     masterPosts: Post[];
@@ -326,15 +327,21 @@ const DashboardView: React.FC<DashboardViewProps> = ({ masterPosts, onUpdatePost
                 'Indeed': 'https://pt.indeed.com'
             };
 
+            const now = new Date();
             const { PROTECTED_JOBS } = await import('../utils/massiveJobsDatabase');
             const jobsToUpsert = [];
 
             for (const job of (PROTECTED_JOBS as any[])) {
+                const rawCreatedAt = job.created_at || job.date_posted || job.datePosted;
+                if (!isJobWithinRetentionWindow(rawCreatedAt, now, false)) {
+                    continue;
+                }
+
                 let finalUrl = job.source_url || job.sourceUrl || '#';
 
                 // 2. TRATAMENTO DE LINKS RELATIVOS
                 if (finalUrl.startsWith('/')) {
-                    const baseDomain = DOMAIN_MAP[job.source_name || job.sourceName] || 'https://www.net-empregos.com'; // Defaulting to generic se desconhecido
+                    const baseDomain = DOMAIN_MAP[job.source_name || job.sourceName] || 'https://www.net-empregos.com';
                     finalUrl = `${baseDomain}${finalUrl}`;
                 }
 
@@ -350,19 +357,19 @@ const DashboardView: React.FC<DashboardViewProps> = ({ masterPosts, onUpdatePost
                             isInvalidLink = true;
                         }
                     } catch (e) {
-                         // URL malformado
-                         isInvalidLink = true;
+                        // URL malformado
+                        isInvalidLink = true;
                     }
                 }
 
                 if (!isInvalidLink) {
                     jobsToUpsert.push({
-                        id: job.id, // ID local
+                        id: job.id,
                         title: job.title,
                         location: job.location,
                         source_name: job.source_name || job.sourceName || 'MIRA',
-                        source_url: finalUrl, // URL Tratado (Absoluto e validado)
-                        date_posted: job.date_posted || job.datePosted || new Date().toISOString(),
+                        source_url: finalUrl,
+                        created_at: rawCreatedAt,
                         tags: Array.isArray(job.tags) ? job.tags : [],
                         category: job.category,
                         work_topic: job.work_topic || job.workTopic || 'Outros'
@@ -370,11 +377,25 @@ const DashboardView: React.FC<DashboardViewProps> = ({ masterPosts, onUpdatePost
                 }
             }
 
-            const { error } = await supabase.from('job_posts').upsert(jobsToUpsert, { onConflict: 'id' });
-            if (error) throw error;
+            if (jobsToUpsert.length > 0) {
+                const { error } = await supabase.from('job_posts').upsert(jobsToUpsert, { onConflict: 'id' });
+                if (error) throw error;
+            }
 
-            alert(`MIRA: Sincronização e Validação (Deep Link) concluída com sucesso. ${jobsToUpsert.length} vagas de alta qualidade asseguradas. (As restantes foram bloqueadas nas regras de qualidade).`);
-            analytics.track('admin_job_sync', 'admin', 'Jobs', { count: jobsToUpsert.length });
+            const purgeRes = await adminService.purgeOldJobs();
+            let syncedLiveCount = jobsToUpsert.length;
+            try {
+                const syncRes = await fetch('/api/sync-jobs');
+                if (syncRes.ok) {
+                    const syncJson = await syncRes.json();
+                    syncedLiveCount += syncJson?.pipeline?.newJobsInserted || 0;
+                }
+            } catch {
+                // fallback silencioso se /api/sync-jobs estiver offline localmente
+            }
+
+            alert(`MIRA: Sincronização concluída (${syncedLiveCount} vagas recentes asseguradas, ${purgeRes.purgedCount || 0} expiradas removidas).`);
+            analytics.track('admin_job_sync', 'admin', 'Jobs', { count: syncedLiveCount, purged: purgeRes.purgedCount || 0 });
         } catch (err) {
             console.error('Job sync error:', err);
             alert("Erro ao sincronizar vagas via Supabase. Verifique a base de dados.");

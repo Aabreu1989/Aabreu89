@@ -75,7 +75,7 @@ export const CitizenshipWizard: React.FC<CitizenshipWizardProps> = ({
             tagColor: 'bg-sky-500/10 text-sky-500 border-sky-500/20',
             glow: 'hover:shadow-sky-500/5',
             ring: 'hover:ring-sky-400/30',
-            sub: 'Lei Orgânica n.º 1/2026 (desde 19/05/2026): 7 anos de residência legal contados da emissão do título (processos pendentes antes de 19/05/2026 mantêm 5 anos). Exige provas de cultura/história/direitos e declaração solene.'
+            sub: 'Lei Orgânica n.º 1/2026 (desde 19/05/2026): 7 anos de residência legal — períodos seguidos ou interpolados num intervalo máximo de 9 anos (Art. 15.º, n.º 3). Processos pendentes antes de 19/05/2026 mantêm 5 anos. Exige provas de língua/cultura/história/símbolos/direitos e declaração solene (e ausência de pena efetiva > 3 anos, Retificação n.º 17/2026/1).'
         },
         {
             id: 'marriage',
@@ -129,7 +129,7 @@ export const CitizenshipWizard: React.FC<CitizenshipWizardProps> = ({
             tagColor: 'bg-orange-500/10 text-orange-400 border-orange-500/20',
             glow: 'hover:shadow-orange-500/5',
             ring: 'hover:ring-orange-400/30',
-            sub: 'Lei Orgânica n.º 1/2026 (desde 19/05/2026): 10 anos de residência legal (7 anos para UE/CPLP) contados da emissão do título; processos pendentes antes de 19/05/2026 mantêm 5 anos.'
+            sub: 'Lei Orgânica n.º 1/2026 (desde 19/05/2026): 10 anos de residência legal (7 anos para UE/CPLP) — períodos seguidos ou interpolados em intervalo de 12 anos (9 para CPLP/UE, Art. 15.º, n.º 3). Processos pendentes antes de 19/05/2026 mantêm 5 anos. Requer integração e ausência de pena efetiva > 3 anos (Retificação n.º 17/2026/1).'
         },
         {
             id: 'marriage',

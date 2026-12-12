@@ -13,7 +13,7 @@
  */
 
 import { createClient } from '@supabase/supabase-js';
-import { 
+import {
   consolidatePlatformMetrics, 
   CANONICAL_HUMAN_ACTIONS,
   CANONICAL_INTERACTION_ACTIONS,
@@ -21,6 +21,7 @@ import {
   deriveCanonicalRecurrenceMetrics,
   TELEMETRY_CUTOFF_DATE 
 } from '../lib/telemetryBaselines.js';
+import { purgeExpiredJobs } from '../lib/jobRetention.js';
 
 const SUPABASE_URL  = process.env.VITE_SUPABASE_URL  || process.env.SUPABASE_URL;
 const SERVICE_ROLE  = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE;
@@ -595,17 +596,13 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true, results });
     }
 
-    // ── POST: purge-old-jobs (Purga de Vagas > 90 dias) ─────────────────────
+    // ── POST: purge-old-jobs (Purga de Vagas > 3 meses / 90 dias) ──────────
     if (action === 'purge-old-jobs') {
       if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
-      const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-      const { error, count } = await supabaseAdmin
-        .from('job_posts')
-        .delete({ count: 'exact' })
-        .lt('created_at', ninetyDaysAgo);
+      const { error, purgedCount, cutoffDate } = await purgeExpiredJobs(supabaseAdmin);
 
       if (error) return res.status(500).json({ error: error.message });
-      return res.status(200).json({ success: true, purgedCount: count || 0, cutoffDate: ninetyDaysAgo });
+      return res.status(200).json({ success: true, purgedCount, cutoffDate });
     }
 
     // ── GET/POST: list-users (Lista Administrativa Segura de Perfis) ────────

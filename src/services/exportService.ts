@@ -512,7 +512,7 @@ export async function generateImpactReportPDF(data?: AuditPlatformData, auditDat
   const jobsReconciledVal = `+${jobsReconciledRaw.toLocaleString(isEn ? 'en-US' : 'pt-PT')}`;
   const jobsVal = jobsLiveVal;
   const coursesVal = (data?.courses?.db ?? 168).toLocaleString(isEn ? 'en-US' : 'pt-PT');
-  const servicesVal = (data?.services?.db ?? 127).toLocaleString(isEn ? 'en-US' : 'pt-PT');
+  const servicesVal = (data?.services?.db ?? 155).toLocaleString(isEn ? 'en-US' : 'pt-PT');
   const aiBaselineRaw = 18668;
   const aiLiveRaw = data?.aiUserQueries ?? data?.aiQueries ?? 18694;
   const aiIncrementRaw = Math.max(0, aiLiveRaw - aiBaselineRaw);
@@ -1276,8 +1276,8 @@ export async function generateImpactReportPDF(data?: AuditPlatformData, auditDat
   doc.setTextColor(15, 23, 42);
   doc.text(
     isEn
-      ? '4.1. Mapped Public Desks & Support Associations (127 Active Locations)'
-      : '4.1. Balcões Públicos & Associações Mapeadas (127 Locais Ativos)',
+      ? `4.1. Mapped Public Desks & Support Associations (${servicesVal} Active Locations)`
+      : `4.1. Balcões Públicos & Associações Mapeadas (${servicesVal} Locais Ativos)`,
     14,
     y
   );
@@ -1439,7 +1439,7 @@ export async function generateImpactReportPDF(data?: AuditPlatformData, auditDat
           ['EURES Portugal / European Union', 'European Labor Mobility and Integration Directives', 'Official European Union', 'Primary'],
           ['MIRA Job Board (117 Portals and Agencies)', 'Net-Empregos, Sapo Emprego, Randstad, Adecco, Manpower, etc.', 'Multi-Source Aggregator', '117 Portals'],
           ['MIRA Housing Observatory (13 Portals)', 'Idealista, Imovirtual, Casa SAPO, Uniplaces, OLX, Spotahome, etc.', 'Real Estate Meta-search', '13 Portals'],
-          ['National CNAIM / CLAIM Network (127 Locations)', 'In-Person Reception, Legal Guidance & Social Mediation', 'Local Institutional Network', '127 Locations'],
+          [`National CNAIM / CLAIM Network (${servicesVal} Locations)`, 'In-Person Reception, Legal Guidance & Social Mediation', 'Local Institutional Network', `${servicesVal} Locations`],
         ]
       : [
           ['AIMA — Agência Integração, Migrações e Asilo', 'Títulos de Residência, Vistos, Renovações e Agendamentos', 'Oficial Governamental', 'Primária'],
@@ -1454,7 +1454,7 @@ export async function generateImpactReportPDF(data?: AuditPlatformData, auditDat
           ['IHRU — Inst. Habitação e Reabilitação Urbana', 'Programa Porta 65 Jovem e Apoios ao Arrendamento', 'Oficial Governamental', 'Primária'],
           ['Bolsa de Emprego MIRA (117 Portais)', 'Net-Empregos, Sapo Emprego, Randstad, Adecco, etc.', 'Agregador Multi-Fonte', '117 Portais'],
           ['Observatório de Habitação MIRA (13 Portais)', 'Idealista, Imovirtual, Casa SAPO, Uniplaces, OLX, etc.', 'Metabusca Imobiliária', '13 Portais'],
-          ['Rede Nacional CNAIM / CLAIM (127 Locais)', 'Atendimento Presencial, Apoio Jurídico e Mediação Social', 'Rede Institucional Local', '127 Locais'],
+          [`Rede Nacional CNAIM / CLAIM (${servicesVal} Locais)`, 'Atendimento Presencial, Apoio Jurídico e Mediação Social', 'Rede Institucional Local', `${servicesVal} Locais`],
         ],
     headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 6.8 },
     bodyStyles: { fontSize: 6.2, textColor: [15, 23, 42], cellPadding: 0.65 },
@@ -1674,7 +1674,7 @@ export async function generateAuditExcel(
   const jobsReconciledVal = `+${jobsReconciledRaw.toLocaleString('pt-PT')}`;
   const jobsVal = jobsLiveRaw;
   const coursesVal = data?.courses?.db ?? 168;
-  const servicesVal = data?.services?.db ?? 127;
+  const servicesVal = data?.services?.db ?? 155;
   const horasVal = data?.horasPoupadas ?? 32172;
   const processosVal = data?.processosAjudados ?? 8323;
   const downloadsVal = data?.downloads ?? 3451;
@@ -1890,7 +1890,7 @@ export async function generateAuditExcel(
   XLSX.utils.book_append_sheet(wb, wsHousing, '5. Habitação e Rendas');
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // ══ ABA 6: 📍 SERVIÇOS PÚBLICOS & FORMAÇÃO (127 Serviços + 168 Cursos) ══
+  // ══ ABA 6: 📍 SERVIÇOS PÚBLICOS & FORMAÇÃO (155+ Serviços + 168 Cursos) ══
   // ═══════════════════════════════════════════════════════════════════════════
   const servicesRows: any[][] = [
     ['SERVIÇOS PÚBLICOS & CURSOS DE FORMAÇÃO OFICIAIS — MIRA IMIGRANTE', '', '', ''],

@@ -171,4 +171,12 @@ export const NORMATIVE_2026 = {
     { nome: 'Verão', inicio: '2026-07-16', fim: '2026-08-31' },
     { nome: 'Natal', inicio: '2026-12-22', fim: '2027-01-03' },
   ],
+
+  // ─── REFERÊNCIA INFORMATIVA OE 2027 (VIGÊNCIA PREVISTA A 01/01/2027) ───────
+  // Os cálculos ativos permanecem ancorados aos diplomas vigentes de 2026 até 31/12/2026.
+  OE_2027_PREVIEW: {
+    EFFECTIVE_DATE: '2027-01-01',
+    RMMG_CONTINENTAL_PREVISTA: 970.00, // Acordo de Concertação Social / OE 2027 (pendente Decreto-Lei / entrada em vigor a 01/01/2027)
+    IAS_ESTIMADO_2027: 555.39,         // Estimativa técnica +3,4% face a 537,13 € (aguarda portaria oficial de dezembro)
+  },
 };
