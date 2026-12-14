@@ -75,7 +75,7 @@ export const CitizenshipWizard: React.FC<CitizenshipWizardProps> = ({
             tagColor: 'bg-sky-500/10 text-sky-500 border-sky-500/20',
             glow: 'hover:shadow-sky-500/5',
             ring: 'hover:ring-sky-400/30',
-            sub: 'Lei Orgânica n.º 1/2026 (desde 19/05/2026): 7 anos de residência legal — períodos seguidos ou interpolados num intervalo máximo de 9 anos (Art. 15.º, n.º 3). Processos pendentes antes de 19/05/2026 mantêm 5 anos. Exige provas de língua/cultura/história/símbolos/direitos e declaração solene (e ausência de pena efetiva > 3 anos, Retificação n.º 17/2026/1).'
+            sub: 'Lei Orgânica n.º 1/2026 + Regulamento promulgado em 13/12/2026 (DL 237-A/2006): 7 anos de residência legal em janela de 9 anos (Art. 15.º, n.º 3; pendentes pré-19/05/2026 mantêm 5 anos). Aplicação plena com provas de cultura/história/instituições, meios de subsistência, declaração solene, biometria e ausência de pena efetiva > 3 anos.'
         },
         {
             id: 'marriage',
@@ -95,7 +95,7 @@ export const CitizenshipWizard: React.FC<CitizenshipWizardProps> = ({
             tagColor: 'bg-violet-500/10 text-violet-400 border-violet-500/20',
             glow: 'hover:shadow-violet-500/5',
             ring: 'hover:ring-violet-400/30',
-            sub: 'Filho ou neto de cidadão português (Lei 1/2026: netos cumprem requisitos de cultura/língua e declaração solene; bisnetos previstos com 5 anos de residência legal).'
+            sub: 'Filho ou neto de cidadão português (Lei 1/2026 + Regulamento 13/12/2026: netos cumprem provas de língua/cultura/história e declaração solene; bisnetos previstos com 5 anos de residência legal).'
         },
         {
             id: 'filho_nascido_portugal',
@@ -129,7 +129,7 @@ export const CitizenshipWizard: React.FC<CitizenshipWizardProps> = ({
             tagColor: 'bg-orange-500/10 text-orange-400 border-orange-500/20',
             glow: 'hover:shadow-orange-500/5',
             ring: 'hover:ring-orange-400/30',
-            sub: 'Lei Orgânica n.º 1/2026 (desde 19/05/2026): 10 anos de residência legal (7 anos para UE/CPLP) — períodos seguidos ou interpolados em intervalo de 12 anos (9 para CPLP/UE, Art. 15.º, n.º 3). Processos pendentes antes de 19/05/2026 mantêm 5 anos. Requer integração e ausência de pena efetiva > 3 anos (Retificação n.º 17/2026/1).'
+            sub: 'Lei Orgânica n.º 1/2026 + Regulamento promulgado em 13/12/2026 (DL 237-A/2006): 10 anos de residência legal em janela de 12 anos (7 em 9 para CPLP/UE; pendentes pré-19/05/2026 mantêm 5 anos). Aplicação plena com língua (A2), cultura/história/instituições, meios de subsistência, declaração solene, biometria e ausência de pena efetiva > 3 anos.'
         },
         {
             id: 'marriage',
@@ -149,7 +149,7 @@ export const CitizenshipWizard: React.FC<CitizenshipWizardProps> = ({
             tagColor: 'bg-violet-500/10 text-violet-400 border-violet-500/20',
             glow: 'hover:shadow-violet-500/5',
             ring: 'hover:ring-violet-400/30',
-            sub: 'Filho ou neto de cidadão português (Lei 1/2026: netos cumprem requisitos de língua/cultura e declaração solene; bisnetos previstos com 5 anos de residência legal).'
+            sub: 'Filho ou neto de cidadão português (Lei 1/2026 + Regulamento 13/12/2026: netos cumprem provas de língua/cultura/história e declaração solene; bisnetos previstos com 5 anos de residência legal).'
         },
         {
             id: 'sephardic',
@@ -207,8 +207,10 @@ export const CitizenshipWizard: React.FC<CitizenshipWizardProps> = ({
         isCPLP
             ? t('citz_doc_lang_exempt', lang)
             : t('citz_doc_lang_cert', lang),
-        'Prova/certificado de conhecimentos da história, cultura, símbolos nacionais e direitos/deveres (Lei Orgânica n.º 1/2026)',
-        'Declaração solene de adesão aos princípios do Estado de direito democrático (Lei Orgânica n.º 1/2026)',
+        'Prova/certificado de conhecimento da língua, história, cultura, símbolos nacionais e organização política (Lei 1/2026 & Regulamento 13/12/2026)',
+        'Comprovativo de meios de subsistência autónomos e estáveis (Regulamento da Nacionalidade promulgado a 13/12/2026)',
+        'Declaração solene de adesão aos princípios fundamentais do Estado de direito democrático (Lei 1/2026 & Regulamento 13/12/2026)',
+        'Recolha de dados biométricos e submissão digital/interoperável no IRN ou Posto Consular (Regulamento 13/12/2026)',
     ];
 
     return (

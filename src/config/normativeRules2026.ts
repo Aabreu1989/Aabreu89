@@ -15,10 +15,12 @@
  *    - Código dos Regimes Contributivos do Sistema Previdencial de Segurança Social
  *      (CRCSPSS — Lei n.º 110/2009 / Decreto-Lei n.º 2/2018), Artigos 139.º a 165.º
  * 
- * 3. Procedimento Administrativo & Judicial:
+ * 3. Procedimento Administrativo, Imigração & Nacionalidade:
  *    - Código do Procedimento Administrativo (CPA — Decreto-Lei n.º 4/2015)
  *    - Código de Processo nos Tribunais Administrativos (CPTA — Lei n.º 15/2002)
- *    - Lei de Estrangeiros (Lei n.º 23/2007) e Lei de Asilo (Lei n.º 27/2008)
+ *    - Lei de Estrangeiros (Lei n.º 23/2007, alterada pelas Leis n.º 61/2025 e n.º 62/2026) e Lei de Asilo (Lei n.º 27/2008)
+ *    - Lei da Nacionalidade (Lei n.º 37/81, alterada pela Lei Orgânica n.º 1/2026, de 18 de maio, com Declaração de Retificação n.º 17/2026/1)
+ *    - Regulamento da Nacionalidade Portuguesa (DL n.º 237-A/2006, com alteração aprovada em CM a 29/10/2026 e promulgada a 13/12/2026)
  */
 
 export interface IrsEscalaoNormativo {
@@ -171,6 +173,27 @@ export const NORMATIVE_2026 = {
     { nome: 'Verão', inicio: '2026-07-16', fim: '2026-08-31' },
     { nome: 'Natal', inicio: '2026-12-22', fim: '2027-01-03' },
   ],
+
+  // ─── LEI DA NACIONALIDADE & REGULAMENTO (DEZEMBRO 2026) ───────────────────
+  NATIONALITY_REGIME_2026: {
+    ORGANIC_LAW: 'Lei Orgânica n.º 1/2026, de 18 de maio (vigor 19/05/2026; Declaração de Retificação n.º 17/2026/1)',
+    REGULATION_UPDATE: 'Alteração ao Regulamento da Nacionalidade Portuguesa (DL n.º 237-A/2006) — aprovada em Conselho de Ministros a 29/10/2026 e promulgada pelo Presidente da República a 13/12/2026',
+    RESIDENCE_CPLP_EU_YEARS: 7,
+    RESIDENCE_CPLP_EU_WINDOW_YEARS: 9,   // Art. 15.º, n.º 3 (períodos seguidos ou interpolados)
+    RESIDENCE_OTHER_YEARS: 10,
+    RESIDENCE_OTHER_WINDOW_YEARS: 12,    // Art. 15.º, n.º 3 (períodos seguidos ou interpolados)
+    BORN_IN_PT_PARENT_YEARS: 5,         // Nascidos a partir de 19/05/2026 (Art. 1.º, n.º 1, al. f) e Art. 6.º, n.º 2)
+    MARRIAGE_UNION_YEARS: 3,
+    MAX_EFFECTIVE_PRISON_THRESHOLD_YEARS: 3, // Retificação n.º 17/2026/1 ao Art. 6.º, n.º 11
+    PENDING_CUTOFF_DATE: '2026-05-19',
+    PORTAL_IRN: 'https://nacionalidade.justica.gov.pt',
+    REGULATION_PILLARS: [
+      'Provas de conhecimento da língua portuguesa (nível A2; presunção legal CPLP), cultura, história, símbolos nacionais, direitos/deveres e organização política',
+      'Comprovação de meios de subsistência autónomos e estáveis',
+      'Declaração solene de adesão aos princípios do Estado de direito democrático',
+      'Recolha de dados biométricos e tramitação digital/interoperável no IRN e postos consulares',
+    ],
+  },
 
   // ─── REFERÊNCIA INFORMATIVA OE 2027 (VIGÊNCIA PREVISTA A 01/01/2027) ───────
   // Os cálculos ativos permanecem ancorados aos diplomas vigentes de 2026 até 31/12/2026.

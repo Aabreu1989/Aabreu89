@@ -151,9 +151,9 @@ export const INTENT_CATALOG: IntentDefinition[] = [
   },
   {
     id: 'NACIONALIDADE_PORTUGUESA',
-    concept: 'Nacionalidade Portuguesa — Lei Orgânica 1/2026 (7 Anos CPLP/UE · 10 Anos Outros)',
+    concept: 'Nacionalidade Portuguesa — Lei Orgânica 1/2026 & Regulamento Promulgado Dez. 2026',
     requiredRoots: ['nacionalid'],
-    bonusRoots: ['tempo', 'anos', 'residencia', 'irn', 'lei', 'manifestacao', 'passaporte'],
+    bonusRoots: ['tempo', 'anos', 'residencia', 'irn', 'lei', 'regulamento', 'promulgada', 'biometria', 'subsistencia', 'manifestacao', 'passaporte'],
     negativeRoots: [],
     kbKey: 'lei da nacionalidade',
     minWordCount: 1
